@@ -1,5 +1,6 @@
 package com.draftforge.mlcounter.ui.draft
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.draftforge.mlcounter.AppContainer
@@ -10,10 +11,12 @@ import com.draftforge.mlcounter.domain.CounterItemEngine
 import com.draftforge.mlcounter.domain.DraftAnalysis
 import com.draftforge.mlcounter.domain.DraftRecommendationEngine
 import com.draftforge.mlcounter.domain.ItemRecommendation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -28,11 +31,13 @@ enum class PickerTargetType {
     BAN
 }
 
+@Immutable
 data class ActivePickerTarget(
     val type: PickerTargetType,
     val slotIndex: Int
 )
 
+@Immutable
 data class DraftUiState(
     val database: MlbbDatabase? = null,
     val userProfile: UserProfile = UserProfile(),
@@ -108,7 +113,9 @@ class DraftViewModel(private val container: AppContainer) : ViewModel() {
             analysis = analysis,
             itemRecommendations = items
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DraftUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DraftUiState())
 
     private data class FilterBundle(
         val laneFilter: String,

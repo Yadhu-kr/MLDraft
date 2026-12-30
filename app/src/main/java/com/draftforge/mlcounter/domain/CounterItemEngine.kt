@@ -1,5 +1,6 @@
 package com.draftforge.mlcounter.domain
 
+import androidx.compose.runtime.Immutable
 import com.draftforge.mlcounter.data.model.Item
 import com.draftforge.mlcounter.data.model.MlbbDatabase
 
@@ -8,13 +9,15 @@ enum class ItemPriority {
     SITUATIONAL
 }
 
+@Immutable
 data class ItemRecommendation(
     val item: Item,
     val score: Int,
     val priority: ItemPriority,
     val triggeredByEnemies: List<String>,
     val matchedThreats: List<String>,
-    val reason: String
+    val reason: String,
+    val metaLine: String = ""
 )
 
 object CounterItemEngine {
@@ -84,6 +87,8 @@ object CounterItemEngine {
                 val threatText = matchedThreats.joinToString(", ") { threatLabel(it) }
                 val baseTip = item.counterTip.ifBlank { item.summary }
                 val reason = "Counters $threatText (${triggeredEnemies.joinToString(", ")}). $baseTip".trim()
+                val prioText = if (priority == ItemPriority.CORE) "CORE" else "SIT"
+                val metaLine = "$prioText · ${item.category.uppercase()} · ${item.price}G · ${item.suitableRoles.joinToString("/").uppercase()}"
 
                 ItemRecommendation(
                     item = item,
@@ -91,7 +96,8 @@ object CounterItemEngine {
                     priority = priority,
                     triggeredByEnemies = triggeredEnemies,
                     matchedThreats = matchedThreats,
-                    reason = reason
+                    reason = reason,
+                    metaLine = metaLine
                 )
             }
             .sortedWith(compareByDescending<ItemRecommendation> { it.score }.thenBy { it.item.name })

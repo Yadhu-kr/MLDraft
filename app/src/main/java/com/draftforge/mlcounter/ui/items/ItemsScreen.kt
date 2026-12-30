@@ -1,11 +1,7 @@
 package com.draftforge.mlcounter.ui.items
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,16 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,30 +22,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.draftforge.mlcounter.AppContainer
 import com.draftforge.mlcounter.data.model.Item
 import com.draftforge.mlcounter.domain.CounterItemEngine
 import com.draftforge.mlcounter.ui.components.ItemAvatar
-import com.draftforge.mlcounter.ui.components.TagChip
-import com.draftforge.mlcounter.ui.theme.TacticalColors
+import com.draftforge.mlcounter.ui.components.MatrixFilterRow
+import com.draftforge.mlcounter.ui.components.MatrixSearchInput
+import com.draftforge.mlcounter.ui.components.MatrixSectionLabel
+import com.draftforge.mlcounter.ui.theme.TuiTheme
 
-@OptIn(ExperimentalLayoutApi::class)
+private val ITEM_CATEGORIES = listOf(
+    "All" to "ALL",
+    "Attack" to "ATTACK",
+    "Magic" to "MAGIC",
+    "Defense" to "DEFENSE",
+    "Movement" to "MOVEMENT",
+    "Jungling" to "JUNGLING",
+    "Roaming" to "ROAMING"
+)
+
 @Composable
 fun ItemsScreen(container: AppContainer) {
+    val p = TuiTheme.palette
     val db by container.mlbbRepository.database.collectAsState()
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
 
-    val categories = listOf("All", "Attack", "Magic", "Defense", "Movement", "Jungling", "Roaming")
     val items = remember(db, query, selectedCategory) {
+        val q = query.trim()
         db?.items.orEmpty().filter { item ->
             val catOk = selectedCategory == "All" || item.category.equals(selectedCategory, true)
-            val q = query.trim()
             val qOk = q.isEmpty() ||
                 item.name.contains(q, true) ||
                 item.summary.contains(q, true) ||
@@ -66,137 +65,140 @@ fun ItemsScreen(container: AppContainer) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(TacticalColors.Background)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        Text(
-            text = "Item Database",
-            color = TacticalColors.TextPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = "${items.size} items · counter-tagged equipment",
-            color = TacticalColors.TextSecondary,
-            fontSize = 11.5.sp
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search items or passives...", color = TacticalColors.TextMuted) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TacticalColors.TextMuted) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = TacticalColors.Cyan,
-                unfocusedBorderColor = TacticalColors.Border,
-                focusedTextColor = TacticalColors.TextPrimary,
-                unfocusedTextColor = TacticalColors.TextPrimary
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(categories) { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    label = { Text(cat, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = TacticalColors.CyanDim,
-                        selectedLabelColor = Color.White
-                    )
+        item(key = "controls", contentType = "controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MatrixSearchInput(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "SEARCH ITEMS OR PASSIVES..."
+                )
+                MatrixFilterRow(
+                    options = ITEM_CATEGORIES,
+                    selectedKeys = setOf(selectedCategory),
+                    onToggle = { selectedCategory = it }
+                )
+                MatrixSectionLabel(
+                    text = "EQUIPMENT CATALOG",
+                    trailing = "${items.size}"
                 )
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(items, key = { it.slug }) { item ->
-                ItemDetailCard(item)
-            }
+        items(
+            items = items,
+            key = { it.slug },
+            contentType = { "db_item" }
+        ) { item ->
+            ItemCatalogRow(item)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemDetailCard(item: Item) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(TacticalColors.Card)
-            .border(
-                1.dp,
-                if (item.countersThreats.isNotEmpty()) TacticalColors.Cyan.copy(alpha = 0.4f) else TacticalColors.Border,
-                RoundedCornerShape(14.dp)
-            )
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ItemAvatar(item = item, size = 44.dp)
+private fun ItemCatalogRow(item: Item) {
+    val p = TuiTheme.palette
+    val vsLine = remember(item.countersThreats) {
+        if (item.countersThreats.isEmpty()) ""
+        else "VS: " + item.countersThreats.joinToString(" · ") {
+            CounterItemEngine.threatLabel(it).uppercase()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            ItemAvatar(item = item, size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.name.uppercase(),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${item.price}G",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        color = p.warn
+                    )
+                }
                 Text(
-                    text = item.name,
-                    color = TacticalColors.TextPrimary,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold
+                    text = "${item.category.uppercase()} · ${item.summary}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    color = p.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${item.category} · ${item.summary}",
-                    color = TacticalColors.TextSecondary,
-                    fontSize = 11.sp
-                )
-            }
-            Text(
-                text = "${item.price}g",
-                color = TacticalColors.Gold,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (item.bonus.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(item.bonus, color = TacticalColors.Emerald, fontSize = 11.sp)
-        }
-        if (item.passive.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(item.passive, color = TacticalColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-        if (item.active.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text("Active: ${item.active}", color = TacticalColors.Cyan, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-
-        if (item.countersThreats.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                item.countersThreats.forEach { tag ->
-                    TagChip(
-                        text = "Vs ${CounterItemEngine.threatLabel(tag)}",
-                        bg = TacticalColors.GoldDim,
-                        fg = TacticalColors.Gold
+                if (item.bonus.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = item.bonus,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        color = p.ok,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (item.passive.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = item.passive,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        color = p.inkMuted,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (item.active.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "ACTIVE: ${item.active}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        color = p.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (vsLine.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = vsLine,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = p.warn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = p.border)
     }
 }

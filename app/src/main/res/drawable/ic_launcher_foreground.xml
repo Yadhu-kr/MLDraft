@@ -4,15 +4,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Open L-shaped reticle corners -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,24L79,38V68L54,84L29,68V38Z"
-        android:strokeWidth="4"
-        android:strokeColor="#22D3EE" />
+        android:pathData="M28,40V28H40M68,28H80V40M80,68V80H68M40,80H28V68"
+        android:strokeWidth="2.5"
+        android:strokeColor="#524341" />
+    <!-- Geometric crosshair diamond -->
     <path
-        android:fillColor="#22D3EE"
-        android:pathData="M54,34L66,46L54,58L42,46Z" />
+        android:fillColor="#E6DDD3"
+        android:pathData="M54,36L70,54L54,72L38,54Z" />
+    <!-- Inner cutout -->
     <path
-        android:fillColor="#F59E0B"
-        android:pathData="M43,61H65L54,74Z" />
+        android:fillColor="#140E0E"
+        android:pathData="M54,45L62,54L54,63L46,54Z" />
+    <!-- Center instrument dot -->
+    <path
+        android:fillColor="#D9A760"
+        android:pathData="M51.5,51.5h5v5h-5z" />
 </vector>

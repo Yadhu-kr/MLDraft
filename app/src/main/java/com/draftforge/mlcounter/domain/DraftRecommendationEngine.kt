@@ -1,11 +1,14 @@
 package com.draftforge.mlcounter.domain
 
+import androidx.compose.runtime.Immutable
 import com.draftforge.mlcounter.data.model.DraftState
 import com.draftforge.mlcounter.data.model.Hero
 import com.draftforge.mlcounter.data.model.MlbbDatabase
 import com.draftforge.mlcounter.data.model.UserProfile
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@Immutable
 data class MatchupReason(
     val heroName: String,
     val deltaPct: Double,
@@ -13,6 +16,7 @@ data class MatchupReason(
     val label: String
 )
 
+@Immutable
 data class HeroRecommendation(
     val hero: Hero,
     val totalScore: Double,
@@ -24,9 +28,13 @@ data class HeroRecommendation(
     val fillsMissingLane: Boolean,
     val counterReasons: List<MatchupReason>,
     val synergyReasons: List<MatchupReason>,
-    val tacticalTags: List<String>
+    val tacticalTags: List<String>,
+    val metaLine: String = "",
+    val primaryReasonLine: String = "",
+    val hasNegativeMatchup: Boolean = false
 )
 
+@Immutable
 data class DraftAnalysis(
     val recommendations: List<HeroRecommendation>,
     val allyAdvantageScore: Double,
@@ -121,7 +129,6 @@ object DraftRecommendationEngine {
         val candNameLower = candidate.name.lowercase()
 
         for (enemy in enemies) {
-            // Statistical delta: candidate is in enemy.counteredBy => candidate beats enemy
             val beatsEntry = enemy.counteredBy.firstOrNull { it.heroId == candidate.id }
             if (beatsEntry != null) {
                 counterScore += beatsEntry.increaseWinRatePct * 12.0
@@ -133,7 +140,6 @@ object DraftRecommendationEngine {
                 )
             }
 
-            // Reverse check: candidate is in enemy.strongAgainst => enemy counters candidate
             val losesEntry = enemy.strongAgainst.firstOrNull { it.heroId == candidate.id }
             if (losesEntry != null) {
                 counterScore -= losesEntry.increaseWinRatePct * 10.0
@@ -145,7 +151,6 @@ object DraftRecommendationEngine {
                 )
             }
 
-            // Tactical kit archetype bonus
             val eTags = enemy.threatTags.toSet()
             if ("high_mobility_dash" in eTags && candNameLower in ANTI_DASH_HEROES) {
                 counterScore += 7.0
@@ -214,6 +219,29 @@ object DraftRecommendationEngine {
         }
 
         val totalScore = counterScore + synergyScore + metaScore + masteryBonus
+        val sortedCounters = counterReasons.sortedByDescending { abs(it.deltaPct) }
+        val sortedSynergies = synergyReasons.sortedByDescending { it.deltaPct }
+        val tagsList = tacticalTags.toList()
+
+        // Precompute display strings on background thread so LazyColumn rows allocate zero garbage.
+        val lanesShort = candidate.lanes.joinToString("/") { it.replace(" Lane", "").uppercase() }
+        val rolesShort = candidate.roles.joinToString("/").uppercase()
+        val metaLine = "${candidate.tier} · $rolesShort · $lanesShort · ${"%.1f".format(candidate.winRatePct)}% WR"
+
+        val parts = ArrayList<String>(3)
+        tagsList.firstOrNull()?.let { parts.add(it.uppercase()) }
+        sortedCounters.take(2).forEach { r ->
+            val sign = if (r.deltaPct >= 0) "+" else ""
+            val prefix = if (r.isPositive) "VS" else "WEAK"
+            parts.add("$prefix ${r.heroName.uppercase()} $sign${"%.1f".format(r.deltaPct)}%")
+        }
+        if (parts.size < 3) {
+            sortedSynergies.take(3 - parts.size).forEach { s ->
+                parts.add("W/ ${s.heroName.uppercase()} +${"%.1f".format(s.deltaPct)}%")
+            }
+        }
+        val primaryReasonLine = parts.joinToString(" · ")
+        val hasNegative = sortedCounters.firstOrNull()?.isPositive == false
 
         return HeroRecommendation(
             hero = candidate,
@@ -224,9 +252,12 @@ object DraftRecommendationEngine {
             masteryBonus = round1(masteryBonus),
             isMastered = isMastered,
             fillsMissingLane = fillsMissingLane,
-            counterReasons = counterReasons.sortedByDescending { kotlin.math.abs(it.deltaPct) },
-            synergyReasons = synergyReasons.sortedByDescending { it.deltaPct },
-            tacticalTags = tacticalTags.toList()
+            counterReasons = sortedCounters,
+            synergyReasons = sortedSynergies,
+            tacticalTags = tagsList,
+            metaLine = metaLine,
+            primaryReasonLine = primaryReasonLine,
+            hasNegativeMatchup = hasNegative
         )
     }
 
@@ -248,23 +279,20 @@ object DraftRecommendationEngine {
             h.roles.any { it.equals("Tank", true) || it.equals("Fighter", true) }
         }
         if (allies.size >= 3 && !hasFrontline) {
-            warnings += "No frontline Tank/Fighter picked yet"
+            warnings += "NO FRONTLINE TANK/FIGHTER"
         }
         val hasMagic = allies.any { h ->
             h.roles.any { it.equals("Mage", true) } || h.specialities.any { it.contains("Magic", true) }
         }
         if (allies.size >= 3 && !hasMagic) {
-            warnings += "All-physical comp — consider Magic damage"
+            warnings += "ALL-PHYSICAL — CONSIDER MAGIC"
         }
         if (allies.size == 4 && missingLanes.size == 1) {
-            warnings += "Open role: ${missingLanes.first()}"
+            warnings += "OPEN ROLE: ${missingLanes.first().replace(" Lane", "").uppercase()}"
         }
         return warnings
     }
 
-    /**
-     * Positive = Ally favored, Negative = Enemy favored (roughly in -100..+100 range).
-     */
     private fun computeCurrentAdvantage(allies: List<Hero>, enemies: List<Hero>): Double {
         if (allies.isEmpty() && enemies.isEmpty()) return 0.0
         var score = 0.0
@@ -282,7 +310,6 @@ object DraftRecommendationEngine {
         for (enemy in enemies) {
             score -= (enemy.winRatePct - 50.0) * 1.4
         }
-        // Pairwise ally synergy
         for (i in allies.indices) {
             for (j in i + 1 until allies.size) {
                 allies[i].synergies.firstOrNull { it.heroId == allies[j].id }?.let {

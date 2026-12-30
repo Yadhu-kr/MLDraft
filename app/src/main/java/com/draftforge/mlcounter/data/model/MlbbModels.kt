@@ -1,7 +1,9 @@
 package com.draftforge.mlcounter.data.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
+@Immutable
 @Serializable
 data class MlbbDatabase(
     val schemaVersion: Int = 1,
@@ -18,6 +20,7 @@ data class MlbbDatabase(
     val itemsByNameLower: Map<String, Item> = items.associateBy { it.name.lowercase() }
 }
 
+@Immutable
 @Serializable
 data class Hero(
     val id: Int,
@@ -40,6 +43,7 @@ data class Hero(
     val skills: List<HeroSkill> = emptyList()
 )
 
+@Immutable
 @Serializable
 data class HeroSkill(
     val id: Int = 0,
@@ -48,6 +52,7 @@ data class HeroSkill(
     val iconUrl: String = ""
 )
 
+@Immutable
 @Serializable
 data class MatchupEntry(
     val heroId: Int,
@@ -56,6 +61,7 @@ data class MatchupEntry(
     val increaseWinRatePct: Double = 0.0
 )
 
+@Immutable
 @Serializable
 data class Item(
     val slug: String,
@@ -82,15 +88,22 @@ enum class DraftSide {
 }
 
 @Serializable
+enum class MatrixThemeMode {
+    ESPRESSO,
+    PARCHMENT
+}
+
+@Serializable
 enum class AspectPreset(val label: String) {
     RATIO_16_9("16:9"),
     RATIO_20_9("20:9"),
-    CUSTOM("Custom")
+    CUSTOM("CUSTOM")
 }
 
 /**
  * Normalized (0..1) coordinates for sampling enemy hero portrait slots in landscape draft screen.
  */
+@Immutable
 @Serializable
 data class OverlayCalibration(
     val preset: AspectPreset = AspectPreset.RATIO_20_9,
@@ -129,15 +142,18 @@ data class OverlayCalibration(
     }
 }
 
+@Immutable
 @Serializable
 data class UserProfile(
     val masteredHeroIds: Set<Int> = emptySet(),
     val preferredLanes: Set<String> = emptySet(),
     val draftSide: DraftSide = DraftSide.BLUE,
+    val themeMode: MatrixThemeMode = MatrixThemeMode.ESPRESSO,
     val overlayCalibration: OverlayCalibration = OverlayCalibration(),
     val lastCloudSyncEpochMs: Long = 0L
 )
 
+@Immutable
 data class DraftState(
     val enemyIds: List<Int?> = List(5) { null },
     val allyIds: List<Int?> = List(5) { null },

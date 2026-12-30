@@ -6,45 +6,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,615 +34,471 @@ import com.draftforge.mlcounter.domain.CounterItemEngine
 import com.draftforge.mlcounter.domain.HeroRecommendation
 import com.draftforge.mlcounter.domain.ItemPriority
 import com.draftforge.mlcounter.domain.ItemRecommendation
+import com.draftforge.mlcounter.ui.components.DottedLeaderRow
+import com.draftforge.mlcounter.ui.components.DottedLeaderToggleRow
+import com.draftforge.mlcounter.ui.components.HairShape
 import com.draftforge.mlcounter.ui.components.HeroAvatar
-import com.draftforge.mlcounter.ui.components.HeroPickerBottomSheet
 import com.draftforge.mlcounter.ui.components.ItemAvatar
-import com.draftforge.mlcounter.ui.components.TagChip
-import com.draftforge.mlcounter.ui.components.TierBadge
-import com.draftforge.mlcounter.ui.theme.TacticalColors
+import com.draftforge.mlcounter.ui.components.MatrixActionButton
+import com.draftforge.mlcounter.ui.components.MatrixFilterRow
+import com.draftforge.mlcounter.ui.components.MatrixSectionLabel
+import com.draftforge.mlcounter.ui.components.MatrixSegmentedChoice
+import com.draftforge.mlcounter.ui.components.ReticleViewport
+import com.draftforge.mlcounter.ui.components.SegmentedMeterBar
+import com.draftforge.mlcounter.ui.theme.TuiTheme
 
-@OptIn(ExperimentalLayoutApi::class)
+private val LANE_FILTER_OPTIONS = listOf(
+    "ALL" to "ALL",
+    "Gold Lane" to "GOLD",
+    "Mid Lane" to "MID",
+    "Exp Lane" to "EXP",
+    "Jungle" to "JUNGLE",
+    "Roam" to "ROAM"
+)
+
+private val ROLE_FILTER_OPTIONS = CounterItemEngine.ROLE_FILTERS.map { role ->
+    role to if (role == "ALL") "ALL" else role.uppercase()
+}
+
 @Composable
 fun DraftScreen(
+    state: DraftUiState,
     viewModel: DraftViewModel,
     onLaunchOverlay: () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val p = TuiTheme.palette
     val db = state.database
     val heroesById = db?.heroesById.orEmpty()
 
+    val advantage = state.analysis.allyAdvantageScore
+    val advantageFraction = ((advantage + 100.0) / 200.0).toFloat().coerceIn(0f, 1f)
+    val advantageColor = when {
+        advantage > 6.0 -> p.ok
+        advantage < -6.0 -> p.err
+        else -> p.ink
+    }
+    val advantageLabel = remember(advantage) {
+        when {
+            advantage > 6.0 -> "ALLY +${"%.1f".format(advantage)}"
+            advantage < -6.0 -> "ENEMY ${"%.1f".format(advantage)}"
+            else -> "EVEN ${"%.1f".format(advantage)}"
+        }
+    }
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(TacticalColors.Background),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "DraftForge",
-                        color = TacticalColors.TextPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = if (db != null) "${db.heroes.size} heroes · ${db.rankTier}" else "Loading database...",
-                        color = TacticalColors.TextSecondary,
-                        fontSize = 11.5.sp
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { viewModel.resetDraft() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reset Draft", tint = TacticalColors.TextSecondary)
-                    }
-                    Button(
-                        onClick = onLaunchOverlay,
-                        colors = ButtonDefaults.buttonColors(containerColor = TacticalColors.CyanDim),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(10.dp)
+        // Draft Board inside open L-shaped corner reticles
+        item(key = "board", contentType = "board") {
+            ReticleViewport(contentPadding = 12.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Live HUD", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (db != null) "${db.heroes.size} HEROES · ${db.rankTier.uppercase()}" else "LOADING DATABASE...",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            color = p.inkMuted
+                        )
+                        Text(
+                            text = "RESET",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.6.sp,
+                            color = p.inkMuted,
+                            modifier = Modifier
+                                .clickable { viewModel.resetDraft() }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
                     }
-                }
-            }
-        }
 
-        // Enemy team strip
-        item {
-            TeamStripCard(
-                title = "ENEMY PICKS",
-                accent = TacticalColors.Crimson,
-                slotIds = state.draftState.enemyIds,
-                heroesById = heroesById,
-                onSlotTap = { idx -> viewModel.openPicker(PickerTargetType.ENEMY, idx) },
-                onSlotClear = { idx -> viewModel.clearEnemySlot(idx) }
-            )
-        }
-
-        // Ally team strip
-        item {
-            TeamStripCard(
-                title = "ALLY PICKS",
-                accent = TacticalColors.Cyan,
-                slotIds = state.draftState.allyIds,
-                heroesById = heroesById,
-                onSlotTap = { idx -> viewModel.openPicker(PickerTargetType.ALLY, idx) },
-                onSlotClear = { idx -> viewModel.clearAllySlot(idx) }
-            )
-        }
-
-        // Collapsible Bans strip
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(TacticalColors.Surface)
-                    .border(1.dp, TacticalColors.Border, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.toggleShowBans() },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                    // Enemy row
                     Text(
-                        text = "BANS (${state.draftState.banIds.size})",
-                        color = TacticalColors.TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "ENEMY PICKS",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                        color = p.err
                     )
+                    TeamSlotRow(
+                        slotIds = state.draftState.enemyIds,
+                        heroesById = heroesById,
+                        accent = p.err,
+                        onSlotTap = { idx -> viewModel.openPicker(PickerTargetType.ENEMY, idx) },
+                        onSlotClear = { idx -> viewModel.clearEnemySlot(idx) }
+                    )
+
+                    // Ally row
                     Text(
-                        text = if (state.showBans) "Hide" else "Edit",
-                        color = TacticalColors.Cyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = "ALLY PICKS",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                        color = p.ok
                     )
-                }
-                if (state.showBans) {
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        state.draftState.banIds.forEach { banId ->
-                            val hero = heroesById[banId]
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(TacticalColors.CardElevated)
-                                    .padding(start = 4.dp, end = 6.dp, top = 3.dp, bottom = 3.dp)
-                            ) {
-                                HeroAvatar(hero = hero, size = 22.dp, borderColor = TacticalColors.TextMuted)
-                                Spacer(Modifier.width(5.dp))
-                                Text(hero?.name ?: "#$banId", color = TacticalColors.TextPrimary, fontSize = 11.sp)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Remove ban",
-                                    tint = TacticalColors.TextMuted,
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .clickable { viewModel.removeBan(banId) }
+                    TeamSlotRow(
+                        slotIds = state.draftState.allyIds,
+                        heroesById = heroesById,
+                        accent = p.ok,
+                        onSlotTap = { idx -> viewModel.openPicker(PickerTargetType.ALLY, idx) },
+                        onSlotClear = { idx -> viewModel.clearAllySlot(idx) }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = p.border)
+
+                    // Inline Bans strip
+                    DottedLeaderRow(
+                        label = "BANS (${state.draftState.banIds.size})",
+                        value = if (state.showBans) "HIDE" else "EDIT",
+                        showChevron = !state.showBans,
+                        minHeight = 36.dp,
+                        onClick = { viewModel.toggleShowBans() }
+                    )
+                    if (state.showBans) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            state.draftState.banIds.forEach { banId ->
+                                val hero = heroesById[banId]
+                                DottedLeaderRow(
+                                    label = hero?.name?.uppercase() ?: "#$banId",
+                                    value = "REMOVE",
+                                    valueColor = p.err,
+                                    minHeight = 36.dp,
+                                    onClick = { viewModel.removeBan(banId) }
                                 )
                             }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .border(1.dp, TacticalColors.Border, RoundedCornerShape(20.dp))
-                                .clickable { viewModel.openPicker(PickerTargetType.BAN, 0) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = TacticalColors.Cyan, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Add Ban", color = TacticalColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            MatrixActionButton(
+                                label = "+ ADD BAN",
+                                primary = false,
+                                onClick = { viewModel.openPicker(PickerTargetType.BAN, 0) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Advantage gauge & warnings
-        item {
-            AdvantageCard(
-                advantage = state.analysis.allyAdvantageScore,
-                missingLanes = state.analysis.missingLanes,
-                warnings = state.analysis.teamWarnings
+        // Advantage readout + segmented meter
+        item(key = "advantage", contentType = "advantage") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DottedLeaderRow(
+                    label = "ADVANTAGE",
+                    value = advantageLabel,
+                    valueColor = advantageColor,
+                    minHeight = 32.dp
+                )
+                SegmentedMeterBar(
+                    fraction = advantageFraction,
+                    cellCount = 28,
+                    heightDp = 12.dp,
+                    activeColor = advantageColor
+                )
+                if (state.analysis.missingLanes.isNotEmpty() && state.analysis.missingLanes.size < 5) {
+                    Text(
+                        text = "OPEN: ${state.analysis.missingLanes.joinToString(", ") { it.replace(" Lane", "").uppercase() }}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        color = p.inkMuted
+                    )
+                }
+                state.analysis.teamWarnings.forEach { warning ->
+                    Text(
+                        text = "! $warning",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.5.sp,
+                        color = p.warn
+                    )
+                }
+            }
+        }
+
+        // Quick overlay launch button
+        item(key = "launch_hud", contentType = "launch_hud") {
+            MatrixActionButton(
+                label = "LAUNCH LIVE DRAFT HUD",
+                primary = true,
+                onClick = onLaunchOverlay,
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
-        // Toggle between Counter Picks & Counter Items
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(TacticalColors.Surface)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                SegmentedTabButton(
-                    text = "Counter Picks (${state.analysis.recommendations.size})",
-                    selected = state.activeResultTab == DraftResultTab.COUNTERS,
-                    onClick = { viewModel.setResultTab(DraftResultTab.COUNTERS) },
-                    modifier = Modifier.weight(1f)
-                )
-                SegmentedTabButton(
-                    text = "Counter Items (${state.itemRecommendations.size})",
-                    selected = state.activeResultTab == DraftResultTab.ITEMS,
-                    onClick = { viewModel.setResultTab(DraftResultTab.ITEMS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        // Segmented toggle: Counters vs Items
+        item(key = "tab_toggle", contentType = "tab_toggle") {
+            MatrixSegmentedChoice(
+                options = listOf(
+                    DraftResultTab.COUNTERS to "COUNTERS (${state.analysis.recommendations.size})",
+                    DraftResultTab.ITEMS to "ITEMS (${state.itemRecommendations.size})"
+                ),
+                selected = state.activeResultTab,
+                onSelect = { viewModel.setResultTab(it) }
+            )
         }
 
         if (state.activeResultTab == DraftResultTab.COUNTERS) {
-            item {
-                val lanes = listOf("ALL", "Gold Lane", "Mid Lane", "Exp Lane", "Jungle", "Roam")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        FilterChip(
-                            selected = state.onlyMastered,
-                            onClick = { viewModel.toggleOnlyMastered() },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = if (state.onlyMastered) TacticalColors.Gold else TacticalColors.TextMuted
-                                )
-                            },
-                            label = { Text("Mastered", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TacticalColors.GoldDim,
-                                selectedLabelColor = TacticalColors.Gold
-                            )
-                        )
-                    }
-                    items(lanes) { lane ->
-                        FilterChip(
-                            selected = state.laneFilter == lane,
-                            onClick = { viewModel.setLaneFilter(lane) },
-                            label = { Text(if (lane == "ALL") "All Lanes" else lane.replace(" Lane", ""), fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TacticalColors.CyanDim,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
+            item(key = "counter_filters", contentType = "filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MatrixFilterRow(
+                        options = LANE_FILTER_OPTIONS,
+                        selectedKeys = setOf(state.laneFilter),
+                        onToggle = { viewModel.setLaneFilter(it) }
+                    )
+                    DottedLeaderToggleRow(
+                        label = "MASTERED ONLY",
+                        checked = state.onlyMastered,
+                        onCheckedChange = { viewModel.toggleOnlyMastered() }
+                    )
+                    MatrixSectionLabel(text = "RECOMMENDED PICKS")
                 }
             }
 
             if (state.analysis.recommendations.isEmpty()) {
-                item {
-                    EmptyHintCard("No heroes match the current filters. Pick enemy heroes or clear the Mastered filter.")
+                item(key = "empty_counters", contentType = "empty") {
+                    Text(
+                        text = "No heroes match current filters. Pick enemy heroes or disable MASTERED ONLY.",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = p.inkMuted,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
                 }
             } else {
-                items(state.analysis.recommendations, key = { it.hero.id }) { rec ->
-                    CounterPickCard(
+                items(
+                    items = state.analysis.recommendations,
+                    key = { it.hero.id },
+                    contentType = { "counter_row" }
+                ) { rec ->
+                    CounterPickRow(
                         rec = rec,
                         onToggleMastered = { viewModel.toggleMasteredHero(rec.hero.id) }
                     )
                 }
             }
         } else {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(CounterItemEngine.ROLE_FILTERS) { role ->
-                        FilterChip(
-                            selected = state.itemRoleFilter == role,
-                            onClick = { viewModel.setItemRoleFilter(role) },
-                            label = { Text(if (role == "ALL") "Your Role: All" else role, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TacticalColors.CyanDim,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
+            item(key = "item_filters", contentType = "filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MatrixFilterRow(
+                        options = ROLE_FILTER_OPTIONS,
+                        selectedKeys = setOf(state.itemRoleFilter),
+                        onToggle = { viewModel.setItemRoleFilter(it) }
+                    )
+                    MatrixSectionLabel(text = "COUNTER ITEMS")
                 }
             }
 
             if (state.itemRecommendations.isEmpty()) {
-                item {
-                    EmptyHintCard("Pick at least 1 enemy hero above to get smart counter-item suggestions.")
+                item(key = "empty_items", contentType = "empty") {
+                    Text(
+                        text = "Pick at least 1 enemy hero above to compute counter-item recommendations.",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = p.inkMuted,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
                 }
             } else {
-                items(state.itemRecommendations, key = { it.item.slug }) { rec ->
-                    CounterItemCard(rec = rec)
+                items(
+                    items = state.itemRecommendations,
+                    key = { it.item.slug },
+                    contentType = { "item_row" }
+                ) { rec ->
+                    CounterItemRow(rec = rec)
                 }
             }
-        }
-    }
-
-    state.pickerTarget?.let { target ->
-        if (db != null) {
-            val title = when (target.type) {
-                PickerTargetType.ENEMY -> "Pick Enemy #${target.slotIndex + 1}"
-                PickerTargetType.ALLY -> "Pick Ally #${target.slotIndex + 1}"
-                PickerTargetType.BAN -> "Ban a Hero"
-            }
-            HeroPickerBottomSheet(
-                title = title,
-                heroes = db.heroes,
-                masteredIds = state.userProfile.masteredHeroIds,
-                disabledIds = state.draftState.unavailableIds,
-                onSelect = { hero -> viewModel.assignHero(hero.id) },
-                onDismiss = { viewModel.closePicker() }
-            )
         }
     }
 }
 
 @Composable
-private fun TeamStripCard(
-    title: String,
-    accent: Color,
+private fun TeamSlotRow(
     slotIds: List<Int?>,
     heroesById: Map<Int, Hero>,
+    accent: androidx.compose.ui.graphics.Color,
     onSlotTap: (Int) -> Unit,
     onSlotClear: (Int) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(TacticalColors.Surface)
-            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-            .padding(12.dp)
+    val p = TuiTheme.palette
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = title,
-            color = accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp
-        )
-        Spacer(Modifier.height(8.dp))
+        slotIds.forEachIndexed { idx, heroId ->
+            val hero = heroId?.let { heroesById[it] }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 64.dp)
+                    .clip(HairShape)
+                    .background(if (hero != null) p.surfaceAlt else p.surface)
+                    .border(1.dp, if (hero != null) accent else p.border, HairShape)
+                    .clickable { if (hero != null) onSlotClear(idx) else onSlotTap(idx) }
+                    .padding(vertical = 6.dp, horizontal = 2.dp)
+            ) {
+                HeroAvatar(
+                    hero = hero,
+                    size = 38.dp,
+                    borderColor = if (hero != null) accent else p.border
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = hero?.name?.uppercase() ?: "S${idx + 1}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = if (hero != null) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = 9.5.sp,
+                    color = if (hero != null) p.ink else p.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CounterPickRow(
+    rec: HeroRecommendation,
+    onToggleMastered: () -> Unit
+) {
+    val p = TuiTheme.palette
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 60.dp)
+                .padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            slotIds.forEachIndexed { idx, heroId ->
-                val hero = heroId?.let { heroesById[it] }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(TacticalColors.Card)
-                        .clickable { onSlotTap(idx) }
-                        .padding(vertical = 7.dp, horizontal = 2.dp)
-                ) {
-                    Box {
-                        HeroAvatar(
-                            hero = hero,
-                            size = 42.dp,
-                            borderColor = if (hero != null) accent else TacticalColors.Border
-                        )
-                        if (hero != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .align(Alignment.TopEnd)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(TacticalColors.Background)
-                                    .clickable { onSlotClear(idx) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Clear",
-                                    tint = TacticalColors.TextPrimary,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
+            HeroAvatar(
+                hero = rec.hero,
+                size = 42.dp,
+                borderColor = if (rec.isMastered) p.warn else p.borderStrong
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = rec.hero.name.uppercase(),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = p.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = rec.metaLine,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = p.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (rec.primaryReasonLine.isNotEmpty()) {
                     Text(
-                        text = hero?.name ?: "Slot ${idx + 1}",
-                        color = if (hero != null) TacticalColors.TextPrimary else TacticalColors.TextMuted,
+                        text = rec.primaryReasonLine,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
                         fontSize = 10.sp,
+                        color = if (rec.hasNegativeMatchup) p.err else p.ok,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "${"%.0f".format(rec.totalScore)}",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = if (rec.totalScore >= 0) p.ok else p.err
+            )
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 40.dp, minHeight = 48.dp)
+                    .clickable(onClick = onToggleMastered),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (rec.isMastered) "★" else "☆",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 16.sp,
+                    color = if (rec.isMastered) p.warn else p.inkSubtle
+                )
+            }
         }
+        HorizontalDivider(thickness = 1.dp, color = p.border)
     }
 }
 
 @Composable
-private fun AdvantageCard(
-    advantage: Double,
-    missingLanes: List<String>,
-    warnings: List<String>
-) {
-    val progress = ((advantage + 100.0) / 200.0).toFloat().coerceIn(0f, 1f)
-    val labelColor = when {
-        advantage > 6.0 -> TacticalColors.Emerald
-        advantage < -6.0 -> TacticalColors.Crimson
-        else -> TacticalColors.Cyan
-    }
-    val statusLabel = when {
-        advantage > 6.0 -> "Ally Favored (+${"%.1f".format(advantage)})"
-        advantage < -6.0 -> "Enemy Favored (${"%.1f".format(advantage)})"
-        else -> "Even Draft (${"%.1f".format(advantage)})"
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(TacticalColors.Surface)
-            .border(1.dp, TacticalColors.Border, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-    ) {
+private fun CounterItemRow(rec: ItemRecommendation) {
+    val p = TuiTheme.palette
+    val isCore = rec.priority == ItemPriority.CORE
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("DRAFT ADVANTAGE", color = TacticalColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(statusLabel, color = labelColor, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(6.dp))
-        LinearProgressIndicator(
-            progress = { progress },
-            color = labelColor,
-            trackColor = TacticalColors.CrimsonDim,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp))
-        )
-        if (missingLanes.isNotEmpty() && missingLanes.size < 5) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Open roles: ${missingLanes.joinToString(", ") { it.replace(" Lane", "") }}",
-                color = TacticalColors.TextSecondary,
-                fontSize = 10.5.sp
-            )
-        }
-        warnings.forEach { warning ->
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = TacticalColors.Gold, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(warning, color = TacticalColors.Gold, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CounterPickCard(
-    rec: HeroRecommendation,
-    onToggleMastered: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(TacticalColors.Card)
-            .border(
-                1.dp,
-                if (rec.isMastered) TacticalColors.Gold.copy(alpha = 0.6f) else TacticalColors.Border,
-                RoundedCornerShape(14.dp)
-            )
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HeroAvatar(
-                hero = rec.hero,
-                size = 50.dp,
-                borderColor = if (rec.isMastered) TacticalColors.Gold else TacticalColors.Cyan
-            )
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            ItemAvatar(item = rec.item, size = 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = rec.hero.name,
-                        color = TacticalColors.TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        text = rec.item.name.uppercase(),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    TierBadge(rec.hero.tier)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isCore) "CORE" else "SIT",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.5.sp,
+                        color = if (isCore) p.warn else p.inkMuted
+                    )
                 }
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${rec.hero.roles.joinToString("/")} · ${rec.hero.lanes.joinToString("/") { it.replace(" Lane", "") }} · WR ${"%.1f".format(rec.hero.winRatePct)}%",
-                    color = TacticalColors.TextSecondary,
-                    fontSize = 11.sp
+                    text = rec.metaLine,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = p.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
-            Column(horizontalAlignment = Alignment.End) {
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "${"%.0f".format(rec.totalScore)}",
-                    color = TacticalColors.Emerald,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text("SCORE", color = TacticalColors.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            }
-            IconButton(onClick = onToggleMastered, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = if (rec.isMastered) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = "Toggle mastered",
-                    tint = if (rec.isMastered) TacticalColors.Gold else TacticalColors.TextMuted,
-                    modifier = Modifier.size(20.dp)
+                    text = rec.reason,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = p.ink.copy(alpha = 0.85f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-
-        val chips = buildList {
-            rec.tacticalTags.forEach { add(Triple(it, TacticalColors.CyanDim.copy(alpha = 0.55f), TacticalColors.Cyan)) }
-            rec.counterReasons.take(3).forEach { r ->
-                val sign = if (r.deltaPct >= 0) "+" else ""
-                val bg = if (r.isPositive) TacticalColors.EmeraldDim else TacticalColors.CrimsonDim
-                val fg = if (r.isPositive) TacticalColors.Emerald else TacticalColors.Crimson
-                add(Triple("${r.label} $sign${"%.1f".format(r.deltaPct)}%", bg, fg))
-            }
-            rec.synergyReasons.take(2).forEach { s ->
-                add(Triple("${s.label} +${"%.1f".format(s.deltaPct)}%", TacticalColors.GoldDim, TacticalColors.Gold))
-            }
-        }
-
-        if (chips.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                chips.forEach { (label, bg, fg) -> TagChip(label, bg, fg) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CounterItemCard(rec: ItemRecommendation) {
-    val isCore = rec.priority == ItemPriority.CORE
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(TacticalColors.Card)
-            .border(
-                1.dp,
-                if (isCore) TacticalColors.Gold.copy(alpha = 0.6f) else TacticalColors.Border,
-                RoundedCornerShape(14.dp)
-            )
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        ItemAvatar(item = rec.item, size = 46.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = rec.item.name,
-                    color = TacticalColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                TagChip(
-                    text = if (isCore) "CORE" else "SITUATIONAL",
-                    bg = if (isCore) TacticalColors.GoldDim else TacticalColors.CardElevated,
-                    fg = if (isCore) TacticalColors.Gold else TacticalColors.TextSecondary
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "${rec.item.category} · ${rec.item.price}g · For ${rec.item.suitableRoles.joinToString(", ")}",
-                color = TacticalColors.Cyan,
-                fontSize = 10.5.sp
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = rec.reason,
-                color = TacticalColors.TextSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun SegmentedTabButton(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) TacticalColors.CyanDim else Color.Transparent)
-            .clickable { onClick() }
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = if (selected) Color.White else TacticalColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun EmptyHintCard(text: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(TacticalColors.Surface)
-            .border(1.dp, TacticalColors.Border, RoundedCornerShape(12.dp))
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text = text, color = TacticalColors.TextSecondary, fontSize = 12.5.sp)
+        HorizontalDivider(thickness = 1.dp, color = p.border)
     }
 }

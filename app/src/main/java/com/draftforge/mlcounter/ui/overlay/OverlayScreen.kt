@@ -10,72 +10,61 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.draftforge.mlcounter.AppContainer
 import com.draftforge.mlcounter.data.model.AspectPreset
 import com.draftforge.mlcounter.data.model.DraftSide
+import com.draftforge.mlcounter.data.model.MatrixThemeMode
 import com.draftforge.mlcounter.data.model.OverlayCalibration
 import com.draftforge.mlcounter.data.model.UserProfile
 import com.draftforge.mlcounter.overlay.DraftOverlayService
 import com.draftforge.mlcounter.overlay.SlotCoordinateMapper
-import com.draftforge.mlcounter.ui.theme.TacticalColors
+import com.draftforge.mlcounter.ui.components.DottedLeaderRow
+import com.draftforge.mlcounter.ui.components.MatrixActionButton
+import com.draftforge.mlcounter.ui.components.MatrixSectionLabel
+import com.draftforge.mlcounter.ui.components.MatrixSegmentedChoice
+import com.draftforge.mlcounter.ui.components.ReticleViewport
+import com.draftforge.mlcounter.ui.components.SegmentedSliderControl
+import com.draftforge.mlcounter.ui.theme.TuiTheme
 import kotlinx.coroutines.launch
 
 @Composable
 fun OverlayScreen(
     container: AppContainer,
+    profile: UserProfile,
     onRequestStartOverlay: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val p = TuiTheme.palette
     val db by container.mlbbRepository.database.collectAsState()
-    val profile by container.preferencesRepository.userProfile.collectAsState(initial = UserProfile())
     val isRunning by DraftOverlayService.isRunning.collectAsState()
 
     var refreshStatus by remember { mutableStateOf<String?>(null) }
@@ -93,297 +82,248 @@ fun OverlayScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted -> notifGranted = granted }
 
+    val cal = profile.overlayCalibration
+    var localFirstY by remember(cal.firstSlotY) { mutableFloatStateOf(cal.firstSlotY) }
+    var localSpacing by remember(cal.slotSpacingY) { mutableFloatStateOf(cal.slotSpacingY) }
+    val activeColX = if (profile.draftSide == DraftSide.BLUE) cal.blueEnemyColumnX else cal.redEnemyColumnX
+    var localColX by remember(activeColX) { mutableFloatStateOf(activeColX) }
+
+    val previewCal = cal.copy(
+        firstSlotY = localFirstY,
+        slotSpacingY = localSpacing,
+        blueEnemyColumnX = if (profile.draftSide == DraftSide.BLUE) localColX else cal.blueEnemyColumnX,
+        redEnemyColumnX = if (profile.draftSide == DraftSide.RED) localColX else cal.redEnemyColumnX
+    )
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(TacticalColors.Background),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        item {
-            Text(
-                text = "Live Overlay & Data",
-                color = TacticalColors.TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                text = "Read-only MediaProjection draft scanner — no game files modified.",
-                color = TacticalColors.TextSecondary,
-                fontSize = 11.5.sp
-            )
-        }
-
-        // Permissions card
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(TacticalColors.Surface)
-                    .border(1.dp, TacticalColors.Border, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("PERMISSIONS", color = TacticalColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                PermissionRow(
-                    title = "Display over other apps",
-                    granted = canDrawOverlay,
-                    onGrant = {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    }
+        // Live Overlay status & permissions
+        item(key = "overlay_status") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MatrixSectionLabel(text = "LIVE OVERLAY")
+                DottedLeaderRow(
+                    label = "SERVICE",
+                    value = if (isRunning) "LIVE" else "OFF",
+                    valueColor = if (isRunning) p.ok else p.inkMuted
                 )
-                PermissionRow(
-                    title = "Foreground notifications",
-                    granted = notifGranted,
-                    onGrant = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                HorizontalDivider(thickness = 1.dp, color = p.border)
+                DottedLeaderRow(
+                    label = "OVERLAY PERMISSION",
+                    value = if (canDrawOverlay) "GRANTED" else "ENABLE",
+                    valueColor = if (canDrawOverlay) p.ok else p.err,
+                    showChevron = !canDrawOverlay,
+                    onClick = if (!canDrawOverlay) {
+                        {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
                         }
-                    }
+                    } else null
                 )
-
-                Button(
+                HorizontalDivider(thickness = 1.dp, color = p.border)
+                DottedLeaderRow(
+                    label = "NOTIFICATIONS",
+                    value = if (notifGranted) "GRANTED" else "ENABLE",
+                    valueColor = if (notifGranted) p.ok else p.warn,
+                    showChevron = !notifGranted,
+                    onClick = if (!notifGranted) {
+                        {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    } else null
+                )
+                Spacer(Modifier.height(4.dp))
+                MatrixActionButton(
+                    label = if (isRunning) "STOP LIVE OVERLAY" else "START LIVE OVERLAY",
+                    primary = !isRunning,
+                    danger = isRunning,
                     onClick = {
-                        if (isRunning) {
-                            DraftOverlayService.stop(context)
-                        } else {
-                            onRequestStartOverlay()
-                        }
+                        if (isRunning) DraftOverlayService.stop(context)
+                        else onRequestStartOverlay()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRunning) TacticalColors.Crimson else TacticalColors.CyanDim
-                    ),
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (isRunning) "Stop Live Draft Overlay" else "Start Live Draft Overlay",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // Side & Calibration card
-        item {
-            val cal = profile.overlayCalibration
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(TacticalColors.Surface)
-                    .border(1.dp, TacticalColors.Border, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("DRAFT SLOT CALIBRATION", color = TacticalColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = profile.draftSide == DraftSide.BLUE,
-                        onClick = { scope.launch { container.preferencesRepository.setDraftSide(DraftSide.BLUE) } },
-                        label = { Text("Blue Side (Enemy Right)", fontSize = 11.sp) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TacticalColors.CyanDim, selectedLabelColor = Color.White)
-                    )
-                    FilterChip(
-                        selected = profile.draftSide == DraftSide.RED,
-                        onClick = { scope.launch { container.preferencesRepository.setDraftSide(DraftSide.RED) } },
-                        label = { Text("Red Side", fontSize = 11.sp) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TacticalColors.CrimsonDim, selectedLabelColor = TacticalColors.Crimson)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AspectPreset.entries.forEach { preset ->
-                        FilterChip(
-                            selected = cal.preset == preset,
-                            onClick = {
-                                scope.launch {
-                                    container.preferencesRepository.updateCalibration(
-                                        if (preset == AspectPreset.CUSTOM) cal.copy(preset = AspectPreset.CUSTOM)
-                                        else OverlayCalibration.forPreset(preset)
-                                    )
-                                }
-                            },
-                            label = { Text(preset.label, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TacticalColors.CyanDim, selectedLabelColor = Color.White)
-                        )
-                    }
-                }
-
-                // Live visual schematic preview
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(if (cal.preset == AspectPreset.RATIO_16_9) 16f / 9f else 20f / 9f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF070B12))
-                        .border(1.dp, TacticalColors.Border, RoundedCornerShape(10.dp))
-                ) {
-                    val w = size.width.toInt()
-                    val h = size.height.toInt()
-                    val rects = SlotCoordinateMapper.enemySlotRects(w, h, cal, profile.draftSide)
-                    // Subtle center draft area box
-                    drawRect(
-                        color = TacticalColors.Card,
-                        topLeft = Offset(size.width * 0.14f, size.height * 0.10f),
-                        size = Size(size.width * 0.72f, size.height * 0.80f)
-                    )
-                    rects.forEach { r ->
-                        drawRect(
-                            color = TacticalColors.Crimson.copy(alpha = 0.25f),
-                            topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
-                            size = Size(r.width.toFloat(), r.height.toFloat())
-                        )
-                        drawRect(
-                            color = TacticalColors.Crimson,
-                            topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
-                            size = Size(r.width.toFloat(), r.height.toFloat()),
-                            style = Stroke(width = 3f)
-                        )
-                    }
-                }
-
-                CalibrationSlider("First Slot Y", cal.firstSlotY, 0.08f..0.35f) { v ->
-                    scope.launch { container.preferencesRepository.updateCalibration(cal.copy(preset = AspectPreset.CUSTOM, firstSlotY = v)) }
-                }
-                CalibrationSlider("Slot Spacing", cal.slotSpacingY, 0.10f..0.20f) { v ->
-                    scope.launch { container.preferencesRepository.updateCalibration(cal.copy(preset = AspectPreset.CUSTOM, slotSpacingY = v)) }
-                }
-                val activeX = if (profile.draftSide == DraftSide.BLUE) cal.blueEnemyColumnX else cal.redEnemyColumnX
-                CalibrationSlider("Enemy Column X", activeX, 0.02f..0.98f) { v ->
-                    val updated = if (profile.draftSide == DraftSide.BLUE) {
-                        cal.copy(preset = AspectPreset.CUSTOM, blueEnemyColumnX = v)
-                    } else {
-                        cal.copy(preset = AspectPreset.CUSTOM, redEnemyColumnX = v)
-                    }
-                    scope.launch { container.preferencesRepository.updateCalibration(updated) }
-                }
-            }
-        }
-
-        // Database status & refresh card
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(TacticalColors.Surface)
-                    .border(1.dp, TacticalColors.Border, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("DATABASE STATUS", color = TacticalColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = if (db != null) "${db!!.heroes.size} heroes · ${db!!.items.size} items · ${db!!.rankTier}" else "Loading...",
-                    color = TacticalColors.TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = "Updated: ${db?.updatedAt?.take(19)?.replace('T', ' ') ?: "—"} UTC",
-                    color = TacticalColors.TextSecondary,
-                    fontSize = 11.sp
+            }
+        }
+
+        // Slot calibration
+        item(key = "calibration") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MatrixSectionLabel(text = "SLOT CALIBRATION")
+                MatrixSegmentedChoice(
+                    options = listOf(
+                        DraftSide.BLUE to "BLUE SIDE (RIGHT)",
+                        DraftSide.RED to "RED SIDE (LEFT)"
+                    ),
+                    selected = profile.draftSide,
+                    onSelect = { side ->
+                        scope.launch { container.preferencesRepository.setDraftSide(side) }
+                    }
+                )
+                MatrixSegmentedChoice(
+                    options = AspectPreset.entries.map { it to it.label },
+                    selected = cal.preset,
+                    onSelect = { preset ->
+                        scope.launch {
+                            container.preferencesRepository.updateCalibration(
+                                if (preset == AspectPreset.CUSTOM) cal.copy(preset = AspectPreset.CUSTOM)
+                                else OverlayCalibration.forPreset(preset)
+                            )
+                        }
+                    }
+                )
+
+                ReticleViewport(contentPadding = 10.dp) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(if (cal.preset == AspectPreset.RATIO_16_9) 16f / 9f else 20f / 9f)
+                            .background(p.surface)
+                    ) {
+                        val w = size.width.toInt()
+                        val h = size.height.toInt()
+                        val rects = SlotCoordinateMapper.enemySlotRects(w, h, previewCal, profile.draftSide)
+                        drawRect(
+                            color = p.borderStrong,
+                            topLeft = Offset(size.width * 0.14f, size.height * 0.10f),
+                            size = Size(size.width * 0.72f, size.height * 0.80f),
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                        rects.forEach { r ->
+                            drawRect(
+                                color = p.err.copy(alpha = 0.22f),
+                                topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
+                                size = Size(r.width.toFloat(), r.height.toFloat())
+                            )
+                            drawRect(
+                                color = p.err,
+                                topLeft = Offset(r.left.toFloat(), r.top.toFloat()),
+                                size = Size(r.width.toFloat(), r.height.toFloat()),
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        }
+                    }
+                }
+
+                SegmentedSliderControl(
+                    label = "FIRST SLOT Y",
+                    value = localFirstY,
+                    valueRange = 0.08f..0.35f,
+                    valueLabel = "${"%.3f".format(localFirstY)}",
+                    onValueChange = { localFirstY = it },
+                    onValueChangeFinished = {
+                        scope.launch {
+                            container.preferencesRepository.updateCalibration(
+                                cal.copy(preset = AspectPreset.CUSTOM, firstSlotY = localFirstY)
+                            )
+                        }
+                    }
+                )
+                SegmentedSliderControl(
+                    label = "SLOT SPACING",
+                    value = localSpacing,
+                    valueRange = 0.10f..0.20f,
+                    valueLabel = "${"%.3f".format(localSpacing)}",
+                    onValueChange = { localSpacing = it },
+                    onValueChangeFinished = {
+                        scope.launch {
+                            container.preferencesRepository.updateCalibration(
+                                cal.copy(preset = AspectPreset.CUSTOM, slotSpacingY = localSpacing)
+                            )
+                        }
+                    }
+                )
+                SegmentedSliderControl(
+                    label = "ENEMY COLUMN X",
+                    value = localColX,
+                    valueRange = 0.02f..0.98f,
+                    valueLabel = "${"%.3f".format(localColX)}",
+                    onValueChange = { localColX = it },
+                    onValueChangeFinished = {
+                        val updated = if (profile.draftSide == DraftSide.BLUE) {
+                            cal.copy(preset = AspectPreset.CUSTOM, blueEnemyColumnX = localColX)
+                        } else {
+                            cal.copy(preset = AspectPreset.CUSTOM, redEnemyColumnX = localColX)
+                        }
+                        scope.launch { container.preferencesRepository.updateCalibration(updated) }
+                    }
+                )
+            }
+        }
+
+        // Appearance (Espresso / Parchment matching Bubble)
+        item(key = "appearance") {
+            Column {
+                MatrixSectionLabel(text = "APPEARANCE")
+                val isDark = profile.themeMode == MatrixThemeMode.ESPRESSO
+                DottedLeaderRow(
+                    label = "THEME",
+                    value = if (isDark) "DARK" else "PAPER",
+                    onClick = {
+                        val next = if (isDark) MatrixThemeMode.PARCHMENT else MatrixThemeMode.ESPRESSO
+                        scope.launch { container.preferencesRepository.setThemeMode(next) }
+                    }
+                )
+            }
+        }
+
+        // Database status & refresh
+        item(key = "database") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MatrixSectionLabel(text = "DATABASE")
+                DottedLeaderRow("HEROES", "${db?.heroes?.size ?: 0}", minHeight = 40.dp)
+                HorizontalDivider(thickness = 1.dp, color = p.border)
+                DottedLeaderRow("ITEMS", "${db?.items?.size ?: 0}", minHeight = 40.dp)
+                HorizontalDivider(thickness = 1.dp, color = p.border)
+                DottedLeaderRow(
+                    label = "UPDATED",
+                    value = db?.updatedAt?.take(10) ?: "—",
+                    valueColor = p.inkMuted,
+                    minHeight = 40.dp
                 )
                 refreshStatus?.let { msg ->
-                    Text(msg, color = TacticalColors.Emerald, fontSize = 11.sp)
+                    Text(
+                        text = msg,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = if (msg.startsWith("ERROR")) p.err else p.ok
+                    )
                 }
-                OutlinedButton(
+                MatrixActionButton(
+                    label = if (isRefreshing) "REFRESHING..." else "REFRESH LIVE DATA",
+                    primary = false,
                     enabled = !isRefreshing,
                     onClick = {
                         isRefreshing = true
-                        refreshStatus = "Fetching latest live data..."
+                        refreshStatus = "FETCHING LATEST DATA..."
                         scope.launch {
                             val res = container.mlbbRepository.refreshFromRemote()
                             refreshStatus = res.fold(
-                                onSuccess = { "Updated: ${it.heroes.size} heroes, ${it.items.size} items" },
-                                onFailure = { "Refresh failed: ${it.localizedMessage}" }
+                                onSuccess = { "UPDATED: ${it.heroes.size} HEROES, ${it.items.size} ITEMS" },
+                                onFailure = { "ERROR: ${it.localizedMessage}" }
                             )
                             isRefreshing = false
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = TacticalColors.Cyan)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isRefreshing) "Refreshing..." else "Refresh Live Data", color = TacticalColors.Cyan, fontWeight = FontWeight.Bold)
-                }
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Data from MLBB Meta Analyser, MLBBDex & Rone Arena API. Game data © Moonton. Unofficial fan-made utility.",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = p.inkMuted
+                )
             }
         }
-
-        // Attribution footer
-        item {
-            Text(
-                text = "Data from MLBB Meta Analyser, MLBBDex & Rone Arena API. Game data © Moonton. Unofficial fan-made utility.",
-                color = TacticalColors.TextMuted,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    title: String,
-    granted: Boolean,
-    onGrant: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                contentDescription = null,
-                tint = if (granted) TacticalColors.Emerald else TacticalColors.Gold,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(title, color = TacticalColors.TextPrimary, fontSize = 12.5.sp)
-        }
-        if (!granted) {
-            OutlinedButton(
-                onClick = onGrant,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Grant", color = TacticalColors.Cyan, fontSize = 11.sp)
-            }
-        } else {
-            Text("Ready", color = TacticalColors.Emerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun CalibrationSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
-) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = TacticalColors.TextSecondary, fontSize = 11.sp)
-            Text("${"%.3f".format(value)}", color = TacticalColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = TacticalColors.Cyan,
-                activeTrackColor = TacticalColors.Cyan
-            )
-        )
     }
 }

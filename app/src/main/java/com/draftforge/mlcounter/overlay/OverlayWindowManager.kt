@@ -26,11 +26,11 @@ data class OverlayHudState(
     val topCounters: List<HeroRecommendation> = emptyList(),
     val topItems: List<ItemRecommendation> = emptyList(),
     val autoScanEnabled: Boolean = false,
-    val statusText: String = "Ready to scan"
+    val statusText: String = "READY TO SCAN"
 )
 
 /**
- * Manages the floating draggable pill and expandable dark tactical HUD via WindowManager.
+ * Floating draggable pill and expandable Espresso Matrix HUD via WindowManager.
  */
 class OverlayWindowManager(
     private val context: Context,
@@ -102,28 +102,29 @@ class OverlayWindowManager(
         lastState = state
         val count = state.detectedEnemies.count { it != null }
         pillCountText?.text = "DF · $count/5"
-        statusTextView?.text = state.statusText
-        autoScanBtn?.text = if (state.autoScanEnabled) "Auto: ON" else "Auto: OFF"
-        autoScanBtn?.background = roundedBg(
-            fill = if (state.autoScanEnabled) Color.parseColor("#0E7490") else Color.parseColor("#1E293B"),
-            stroke = if (state.autoScanEnabled) Color.parseColor("#22D3EE") else Color.parseColor("#334155"),
-            radiusDp = 8
+        statusTextView?.text = state.statusText.uppercase()
+        autoScanBtn?.text = if (state.autoScanEnabled) "AUTO: ON" else "AUTO: OFF"
+        autoScanBtn?.setTextColor(if (state.autoScanEnabled) COL_BG else COL_INK)
+        autoScanBtn?.background = rectBg(
+            fill = if (state.autoScanEnabled) COL_INK else COL_SURFACE,
+            stroke = if (state.autoScanEnabled) COL_INK else COL_BORDER_STRONG,
+            radiusDp = 2
         )
 
         enemiesRow?.let { row ->
             row.removeAllViews()
             state.detectedEnemies.forEachIndexed { idx, hero ->
                 val chip = TextView(context).apply {
-                    text = hero?.name?.take(7) ?: "E${idx + 1}"
-                    setTextColor(if (hero != null) Color.WHITE else Color.parseColor("#94A3B8"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                    typeface = Typeface.DEFAULT_BOLD
+                    text = hero?.name?.take(6)?.uppercase() ?: "E${idx + 1}"
+                    setTextColor(if (hero != null) COL_INK else COL_INK_MUTED)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                    typeface = Typeface.MONOSPACE
                     gravity = Gravity.CENTER
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
-                    background = roundedBg(
-                        fill = if (hero != null) Color.parseColor("#3F1D2E") else Color.parseColor("#1A243D"),
-                        stroke = if (hero != null) Color.parseColor("#F43F5E") else Color.parseColor("#334155"),
-                        radiusDp = 6
+                    setPadding(dp(4), dp(5), dp(4), dp(5))
+                    background = rectBg(
+                        fill = if (hero != null) COL_SURFACE_ALT else COL_SURFACE,
+                        stroke = if (hero != null) COL_ERR else COL_BORDER,
+                        radiusDp = 2
                     )
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -139,7 +140,7 @@ class OverlayWindowManager(
         countersColumn?.let { col ->
             col.removeAllViews()
             if (state.topCounters.isEmpty()) {
-                col.addView(mutedLine("Tap Scan or pick enemies"))
+                col.addView(mutedLine("Tap SCAN to match enemy slots"))
             } else {
                 state.topCounters.take(3).forEach { rec ->
                     val star = if (rec.isMastered) "★ " else ""
@@ -151,18 +152,18 @@ class OverlayWindowManager(
                         setPadding(0, dp(2), 0, dp(2))
                     }
                     val nameTv = TextView(context).apply {
-                        text = "$star${rec.hero.name}"
-                        setTextColor(if (rec.isMastered) Color.parseColor("#FCD34D") else Color.WHITE)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                        typeface = Typeface.DEFAULT_BOLD
+                        text = "$star${rec.hero.name.uppercase()}"
+                        setTextColor(if (rec.isMastered) COL_WARN else COL_INK)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        typeface = Typeface.MONOSPACE
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                     }
                     val scoreTv = TextView(context).apply {
                         text = badge
-                        setTextColor(Color.parseColor("#10B981"))
+                        setTextColor(COL_OK)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                        typeface = Typeface.DEFAULT_BOLD
+                        typeface = Typeface.MONOSPACE
                     }
                     line.addView(nameTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     line.addView(scoreTv)
@@ -174,13 +175,14 @@ class OverlayWindowManager(
         itemsColumn?.let { col ->
             col.removeAllViews()
             if (state.topItems.isEmpty()) {
-                col.addView(mutedLine("No threat items triggered yet"))
+                col.addView(mutedLine("No threat items triggered"))
             } else {
                 state.topItems.take(3).forEach { rec ->
                     val tv = TextView(context).apply {
-                        text = "• ${rec.item.name} — ${rec.triggeredByEnemies.joinToString(", ")}"
-                        setTextColor(Color.parseColor("#E2E8F0"))
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                        text = "${rec.item.name.uppercase()} · ${rec.triggeredByEnemies.joinToString(", ")}"
+                        setTextColor(COL_INK)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                        typeface = Typeface.MONOSPACE
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                         setPadding(0, dp(1), 0, dp(1))
@@ -215,28 +217,23 @@ class OverlayWindowManager(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundedBg(
-                fill = Color.parseColor("#E60B0F19"),
-                stroke = Color.parseColor("#22D3EE"),
-                radiusDp = 20,
-                strokeWidthDp = 1.5f
+            background = rectBg(
+                fill = COL_BG_ALPHA,
+                stroke = COL_BORDER_STRONG,
+                radiusDp = 2
             )
-            elevation = dp(6).toFloat()
+            elevation = dp(4).toFloat()
         }
         val dot = View(context).apply {
-            background = roundedBg(
-                fill = Color.parseColor("#10B981"),
-                stroke = Color.TRANSPARENT,
-                radiusDp = 5
-            )
+            background = rectBg(fill = COL_OK, stroke = Color.TRANSPARENT, radiusDp = 1)
         }
-        pill.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) })
+        pill.addView(dot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(8) })
 
         val label = TextView(context).apply {
             text = "DF · 0/5"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(COL_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.MONOSPACE
         }
         pillCountText = label
         pill.addView(label)
@@ -247,14 +244,13 @@ class OverlayWindowManager(
         val hud = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = roundedBg(
-                fill = Color.parseColor("#E80B0F19"),
-                stroke = Color.parseColor("#22D3EE"),
-                radiusDp = 14,
-                strokeWidthDp = 1.5f
+            background = rectBg(
+                fill = COL_BG_ALPHA,
+                stroke = COL_BORDER_STRONG,
+                radiusDp = 2
             )
-            elevation = dp(8).toFloat()
-            layoutParams = LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT)
+            elevation = dp(6).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(264), LinearLayout.LayoutParams.WRAP_CONTENT)
         }
 
         val header = LinearLayout(context).apply {
@@ -262,17 +258,18 @@ class OverlayWindowManager(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "DraftForge Live"
-            setTextColor(Color.parseColor("#22D3EE"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
+            text = "DRAFTFORGE HUD"
+            setTextColor(COL_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.MONOSPACE
+            letterSpacing = 0.08f
         }
         val collapseBtn = TextView(context).apply {
-            text = "—"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(2), dp(6), dp(2))
+            text = "HIDE"
+            setTextColor(COL_INK_MUTED)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(10), dp(4), dp(2), dp(4))
             setOnClickListener { setExpanded(false) }
         }
         header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -281,9 +278,10 @@ class OverlayWindowManager(
         hud.addView(header)
 
         val status = TextView(context).apply {
-            text = "Ready to scan"
-            setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            text = "READY TO SCAN"
+            setTextColor(COL_INK_MUTED)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            typeface = Typeface.MONOSPACE
             setPadding(0, dp(2), 0, dp(6))
         }
         statusTextView = status
@@ -316,14 +314,14 @@ class OverlayWindowManager(
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val scanBtn = compactButton("Scan", "#0E7490", "#22D3EE") { onScanNow() }
-        val autoBtn = compactButton("Auto: OFF", "#1E293B", "#334155") { onToggleAutoScan() }
-        val stopBtn = compactButton("Stop", "#4C1D24", "#F43F5E") { onStopService() }
+        val scanBtn = compactButton("SCAN", COL_INK, COL_INK, COL_BG) { onScanNow() }
+        val autoBtn = compactButton("AUTO: OFF", COL_SURFACE, COL_BORDER_STRONG, COL_INK) { onToggleAutoScan() }
+        val stopBtn = compactButton("STOP", COL_ERR, COL_ERR, COL_BG) { onStopService() }
         autoScanBtn = autoBtn
 
-        controls.addView(scanBtn, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(4) })
-        controls.addView(autoBtn, LinearLayout.LayoutParams(0, dp(32), 1.15f).apply { marginEnd = dp(4) })
-        controls.addView(stopBtn, LinearLayout.LayoutParams(0, dp(32), 0.85f))
+        controls.addView(scanBtn, LinearLayout.LayoutParams(0, dp(34), 0.95f).apply { marginEnd = dp(4) })
+        controls.addView(autoBtn, LinearLayout.LayoutParams(0, dp(34), 1.2f).apply { marginEnd = dp(4) })
+        controls.addView(stopBtn, LinearLayout.LayoutParams(0, dp(34), 0.85f))
         hud.addView(controls)
 
         return hud
@@ -331,38 +329,40 @@ class OverlayWindowManager(
 
     private fun sectionTitle(text: String): TextView = TextView(context).apply {
         this.text = text
-        setTextColor(Color.parseColor("#64748B"))
+        setTextColor(COL_INK_MUTED)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = Typeface.MONOSPACE
         letterSpacing = 0.08f
     }
 
     private fun mutedLine(text: String): TextView = TextView(context).apply {
         this.text = text
-        setTextColor(Color.parseColor("#94A3B8"))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        setTextColor(COL_INK_MUTED)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        typeface = Typeface.MONOSPACE
         setPadding(0, dp(2), 0, dp(2))
     }
 
-    private fun compactButton(label: String, fillHex: String, strokeHex: String, onClick: () -> Unit): Button =
-        Button(context).apply {
-            text = label
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), 0, dp(4), 0)
-            minHeight = 0
-            minimumHeight = 0
-            minWidth = 0
-            minimumWidth = 0
-            background = roundedBg(
-                fill = Color.parseColor(fillHex),
-                stroke = Color.parseColor(strokeHex),
-                radiusDp = 8
-            )
-            setOnClickListener { onClick() }
-        }
+    private fun compactButton(
+        label: String,
+        fill: Int,
+        stroke: Int,
+        textColor: Int,
+        onClick: () -> Unit
+    ): Button = Button(context).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(textColor)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        typeface = Typeface.MONOSPACE
+        setPadding(dp(4), 0, dp(4), 0)
+        minHeight = 0
+        minimumHeight = 0
+        minWidth = 0
+        minimumWidth = 0
+        background = rectBg(fill = fill, stroke = stroke, radiusDp = 2)
+        setOnClickListener { onClick() }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun attachDragListener(target: View, onClick: (() -> Unit)?) {
@@ -397,9 +397,7 @@ class OverlayWindowManager(
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) {
-                        onClick?.invoke()
-                    }
+                    if (!dragging) onClick?.invoke()
                     true
                 }
                 else -> false
@@ -407,13 +405,12 @@ class OverlayWindowManager(
         }
     }
 
-    private fun roundedBg(fill: Int, stroke: Int, radiusDp: Int, strokeWidthDp: Float = 1f) =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
-            setColor(fill)
-            setStroke((strokeWidthDp * context.resources.displayMetrics.density).toInt(), stroke)
-        }
+    private fun rectBg(fill: Int, stroke: Int, radiusDp: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radiusDp).toFloat()
+        setColor(fill)
+        setStroke((1f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), stroke)
+    }
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(
@@ -421,4 +418,18 @@ class OverlayWindowManager(
             value.toFloat(),
             context.resources.displayMetrics
         ).toInt()
+
+    private companion object {
+        val COL_BG = Color.parseColor("#140E0E")
+        val COL_BG_ALPHA = Color.parseColor("#EC140E0E")
+        val COL_SURFACE = Color.parseColor("#1C1515")
+        val COL_SURFACE_ALT = Color.parseColor("#261D1C")
+        val COL_BORDER = Color.parseColor("#362A29")
+        val COL_BORDER_STRONG = Color.parseColor("#524341")
+        val COL_INK = Color.parseColor("#E6DDD3")
+        val COL_INK_MUTED = Color.parseColor("#8C7E77")
+        val COL_OK = Color.parseColor("#8AC492")
+        val COL_WARN = Color.parseColor("#D9A760")
+        val COL_ERR = Color.parseColor("#D96B5E")
+    }
 }

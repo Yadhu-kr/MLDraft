@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.draftforge.mlcounter.data.model.DraftSide
+import com.draftforge.mlcounter.data.model.MatrixThemeMode
 import com.draftforge.mlcounter.data.model.OverlayCalibration
 import com.draftforge.mlcounter.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ class UserPreferencesRepository(private val context: Context) {
         val MASTERED_HERO_IDS = stringSetPreferencesKey("mastered_hero_ids")
         val PREFERRED_LANES = stringSetPreferencesKey("preferred_lanes")
         val DRAFT_SIDE = stringPreferencesKey("draft_side")
+        val THEME_MODE = stringPreferencesKey("matrix_theme_mode")
         val OVERLAY_CALIBRATION = stringPreferencesKey("overlay_calibration_json")
         val LAST_CLOUD_SYNC_MS = longPreferencesKey("last_cloud_sync_ms")
     }
@@ -38,6 +40,9 @@ class UserPreferencesRepository(private val context: Context) {
         val side = prefs[Keys.DRAFT_SIDE]
             ?.let { runCatching { DraftSide.valueOf(it) }.getOrNull() }
             ?: DraftSide.BLUE
+        val theme = prefs[Keys.THEME_MODE]
+            ?.let { runCatching { MatrixThemeMode.valueOf(it) }.getOrNull() }
+            ?: MatrixThemeMode.ESPRESSO
         val calibration = prefs[Keys.OVERLAY_CALIBRATION]
             ?.let { runCatching { json.decodeFromString(OverlayCalibration.serializer(), it) }.getOrNull() }
             ?: OverlayCalibration()
@@ -47,6 +52,7 @@ class UserPreferencesRepository(private val context: Context) {
             masteredHeroIds = mastered,
             preferredLanes = lanes,
             draftSide = side,
+            themeMode = theme,
             overlayCalibration = calibration,
             lastCloudSyncEpochMs = lastSync
         )
@@ -76,6 +82,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setDraftSide(side: DraftSide) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DRAFT_SIDE] = side.name
+        }
+    }
+
+    suspend fun setThemeMode(mode: MatrixThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
