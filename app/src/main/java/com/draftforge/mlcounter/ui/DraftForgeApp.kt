@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +49,6 @@ import com.draftforge.mlcounter.data.model.UserProfile
 import com.draftforge.mlcounter.overlay.DraftOverlayService
 import com.draftforge.mlcounter.ui.components.HeroPickerScreen
 import com.draftforge.mlcounter.ui.components.StatusDot
-import com.draftforge.mlcounter.ui.components.matrixGridBackground
 import com.draftforge.mlcounter.ui.draft.DraftScreen
 import com.draftforge.mlcounter.ui.draft.DraftViewModel
 import com.draftforge.mlcounter.ui.draft.PickerTargetType
@@ -82,6 +83,30 @@ fun DraftForgeApp(
     var currentTab by remember { mutableStateOf(RootTab.DRAFT) }
     var detailHero by remember { mutableStateOf<Hero?>(null) }
 
+    // Hoisted scroll states & grid scroll offsets so switching tabs or opening/closing details
+    // ALWAYS returns to the exact scroll position, grid alignment, and filter state.
+    val draftListState = rememberLazyListState()
+    val itemsListState = rememberLazyListState()
+    val masteryListState = rememberLazyListState()
+    val overlayListState = rememberLazyListState()
+
+    val draftGridY = remember { mutableFloatStateOf(0f) }
+    val itemsGridY = remember { mutableFloatStateOf(0f) }
+    val masteryGridY = remember { mutableFloatStateOf(0f) }
+    val overlayGridY = remember { mutableFloatStateOf(0f) }
+
+    // Hoisted Items filter state
+    var itemsQuery by remember { mutableStateOf("") }
+    var itemsCategory by remember { mutableStateOf("All") }
+    val itemsLastFilterKey = remember { mutableListOf("|All") }
+
+    // Hoisted Mastery filter state
+    var masteryQuery by remember { mutableStateOf("") }
+    var masteryRole by remember { mutableStateOf("ALL") }
+    var masteryLane by remember { mutableStateOf("ALL") }
+    var masteryShowPreferredLanes by remember { mutableStateOf(false) }
+    val masteryLastFilterKey = remember { mutableListOf("|ALL|ALL") }
+
     LaunchedEffect(Unit) {
         container.mlbbRepository.loadInitial()
     }
@@ -108,7 +133,6 @@ fun DraftForgeApp(
         modifier = Modifier
             .fillMaxSize()
             .background(p.bg)
-            .matrixGridBackground(p.gridLine, cellDp = 24.dp)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -149,7 +173,7 @@ fun DraftForgeApp(
             HorizontalDivider(thickness = 1.dp, color = p.border)
         }
 
-        // Silky Bubble-style directional transition between tabs & pushed screens
+        // Silky directional transition between tabs & pushed screens
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = navState,
@@ -184,12 +208,34 @@ fun DraftForgeApp(
                                 PickerTargetType.ALLY -> "ALLY SLOT ${picker.slotIndex + 1}"
                                 PickerTargetType.BAN -> "ADD BAN"
                             }
+                            val currentHeroId = when (picker.type) {
+                                PickerTargetType.ENEMY -> draftState.draftState.enemyIds.getOrNull(picker.slotIndex)
+                                PickerTargetType.ALLY -> draftState.draftState.allyIds.getOrNull(picker.slotIndex)
+                                PickerTargetType.BAN -> null
+                            }
+                            val clearAction: (() -> Unit)? = when (picker.type) {
+                                PickerTargetType.ENEMY -> {
+                                    {
+                                        draftViewModel.clearEnemySlot(picker.slotIndex)
+                                        draftViewModel.closePicker()
+                                    }
+                                }
+                                PickerTargetType.ALLY -> {
+                                    {
+                                        draftViewModel.clearAllySlot(picker.slotIndex)
+                                        draftViewModel.closePicker()
+                                    }
+                                }
+                                PickerTargetType.BAN -> null
+                            }
                             HeroPickerScreen(
                                 title = title,
                                 heroes = db.heroes,
-                                masteredIds = draftState.userProfile.masteredHeroIds,
+                                masteredIds = profile.masteredHeroIds,
                                 disabledIds = draftState.draftState.unavailableIds,
+                                currentHeroId = currentHeroId,
                                 onSelect = { hero -> draftViewModel.assignHero(hero.id) },
+                                onClearSlot = clearAction,
                                 onBack = { draftViewModel.closePicker() }
                             )
                         }
@@ -208,17 +254,42 @@ fun DraftForgeApp(
                         RootTab.DRAFT -> DraftScreen(
                             state = draftState,
                             viewModel = draftViewModel,
-                            onLaunchOverlay = onRequestStartOverlay
+                            listState = draftListState,
+                            gridOffsetY = draftGridY,
+                            onLaunchOverlay = onRequestStartOverlay,
+                            onOpenMasteryTab = { currentTab = RootTab.MASTERY }
                         )
-                        RootTab.ITEMS -> ItemsScreen(container = container)
+                        RootTab.ITEMS -> ItemsScreen(
+                            container = container,
+                            listState = itemsListState,
+                            gridOffsetY = itemsGridY,
+                            query = itemsQuery,
+                            selectedCategory = itemsCategory,
+                            lastFilterKeyRef = itemsLastFilterKey,
+                            onQueryChange = { itemsQuery = it },
+                            onCategoryChange = { itemsCategory = it }
+                        )
                         RootTab.MASTERY -> MasteryScreen(
                             container = container,
                             profile = profile,
+                            listState = masteryListState,
+                            gridOffsetY = masteryGridY,
+                            query = masteryQuery,
+                            selectedRole = masteryRole,
+                            selectedLane = masteryLane,
+                            showPreferredLanes = masteryShowPreferredLanes,
+                            lastFilterKeyRef = masteryLastFilterKey,
+                            onQueryChange = { masteryQuery = it },
+                            onRoleChange = { masteryRole = it },
+                            onLaneChange = { masteryLane = it },
+                            onToggleShowPreferredLanes = { masteryShowPreferredLanes = !masteryShowPreferredLanes },
                             onOpenHeroDetail = { detailHero = it }
                         )
                         RootTab.OVERLAY -> OverlayScreen(
                             container = container,
                             profile = profile,
+                            listState = overlayListState,
+                            gridOffsetY = overlayGridY,
                             onRequestStartOverlay = onRequestStartOverlay
                         )
                     }

@@ -302,6 +302,36 @@ def derive_threat_tags(hero: dict[str, Any]) -> list[str]:
     return sorted(tags)
 
 
+LANE_OVERRIDES: dict[str, list[str]] = {
+    "balmond": ["Jungle", "Exp Lane"],
+    "jawhead": ["Exp Lane", "Roam", "Jungle"],
+    "kimmy": ["Gold Lane", "Mid Lane"],
+    "selena": ["Mid Lane", "Roam"],
+}
+
+
+def resolve_lanes(name: str, roles: list[str], raw_lanes: list[str] | None) -> list[str]:
+    cleaned = [l for l in (raw_lanes or []) if l and l.strip()]
+    if cleaned:
+        return cleaned
+    override = LANE_OVERRIDES.get(name.strip().lower())
+    if override:
+        return list(override)
+    role_lower = {r.lower() for r in roles}
+    fallback: list[str] = []
+    if "marksman" in role_lower:
+        fallback.append("Gold Lane")
+    if "mage" in role_lower:
+        fallback.append("Mid Lane")
+    if "assassin" in role_lower:
+        fallback.append("Jungle")
+    if "fighter" in role_lower:
+        fallback.append("Exp Lane")
+    if "tank" in role_lower or "support" in role_lower:
+        fallback.append("Roam")
+    return fallback
+
+
 def build_database() -> dict[str, Any]:
     print("Fetching heroes catalog...")
     catalog = fetch_json(URLS["catalog"])
@@ -466,11 +496,13 @@ def build_database() -> dict[str, Any]:
             reverse=True,
         )[:25]
 
+        h_name = h.get("name") or f"Hero #{hid}"
+        h_roles = list(h.get("roles") or [])
         heroes_out.append({
             "id": hid,
-            "name": h.get("name") or f"Hero #{hid}",
-            "roles": list(h.get("roles") or []),
-            "lanes": list(h.get("lanes") or []),
+            "name": h_name,
+            "roles": h_roles,
+            "lanes": resolve_lanes(h_name, h_roles, h.get("lanes")),
             "specialities": list(h.get("speciality") or []),
             "headUrl": h.get("head") or "",
             "smallmapUrl": h.get("smallmap") or "",

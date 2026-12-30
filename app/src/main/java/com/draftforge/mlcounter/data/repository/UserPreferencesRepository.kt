@@ -12,8 +12,15 @@ import com.draftforge.mlcounter.data.model.DraftSide
 import com.draftforge.mlcounter.data.model.MatrixThemeMode
 import com.draftforge.mlcounter.data.model.OverlayCalibration
 import com.draftforge.mlcounter.data.model.UserProfile
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "draftforge_prefs")
@@ -21,6 +28,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class UserPreferencesRepository(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private object Keys {
         val MASTERED_HERO_IDS = stringSetPreferencesKey("mastered_hero_ids")
@@ -31,7 +39,21 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_CLOUD_SYNC_MS = longPreferencesKey("last_cloud_sync_ms")
     }
 
-    val userProfile: Flow<UserProfile> = context.dataStore.data.map { prefs ->
+    private val _userProfile = MutableStateFlow(UserProfile())
+    val userProfile: StateFlow<UserProfile> = _userProfile.asStateFlow()
+
+    init {
+        // Hydrate once from DataStore without overwriting subsequent optimistic in-memory updates.
+        ioScope.launch {
+            val prefs = runCatching { context.dataStore.data.first() }.getOrNull() ?: return@launch
+            val loaded = parseProfile(prefs)
+            _userProfile.update { current ->
+                if (current == UserProfile()) loaded else current
+            }
+        }
+    }
+
+    private fun parseProfile(prefs: Preferences): UserProfile {
         val mastered = prefs[Keys.MASTERED_HERO_IDS]
             ?.mapNotNull { it.toIntOrNull() }
             ?.toSet()
@@ -48,7 +70,7 @@ class UserPreferencesRepository(private val context: Context) {
             ?: OverlayCalibration()
         val lastSync = prefs[Keys.LAST_CLOUD_SYNC_MS] ?: 0L
 
-        UserProfile(
+        return UserProfile(
             masteredHeroIds = mastered,
             preferredLanes = lanes,
             draftSide = side,
@@ -59,39 +81,53 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun toggleMasteredHero(heroId: Int) {
-        context.dataStore.edit { prefs ->
-            val current = prefs[Keys.MASTERED_HERO_IDS]?.toMutableSet() ?: mutableSetOf()
-            val key = heroId.toString()
-            if (!current.add(key)) {
-                current.remove(key)
+        var nextMastered: Set<Int> = emptySet()
+        _userProfile.update { profile ->
+            val updated = if (heroId in profile.masteredHeroIds) {
+                profile.masteredHeroIds - heroId
+            } else {
+                profile.masteredHeroIds + heroId
             }
-            prefs[Keys.MASTERED_HERO_IDS] = current
+            nextMastered = updated
+            profile.copy(masteredHeroIds = updated)
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MASTERED_HERO_IDS] = nextMastered.map { it.toString() }.toSet()
         }
     }
 
     suspend fun togglePreferredLane(lane: String) {
-        context.dataStore.edit { prefs ->
-            val current = prefs[Keys.PREFERRED_LANES]?.toMutableSet() ?: mutableSetOf()
-            if (!current.add(lane)) {
-                current.remove(lane)
+        var nextLanes: Set<String> = emptySet()
+        _userProfile.update { profile ->
+            val updated = if (lane in profile.preferredLanes) {
+                profile.preferredLanes - lane
+            } else {
+                profile.preferredLanes + lane
             }
-            prefs[Keys.PREFERRED_LANES] = current
+            nextLanes = updated
+            profile.copy(preferredLanes = updated)
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PREFERRED_LANES] = nextLanes
         }
     }
 
     suspend fun setDraftSide(side: DraftSide) {
+        _userProfile.update { it.copy(draftSide = side) }
         context.dataStore.edit { prefs ->
             prefs[Keys.DRAFT_SIDE] = side.name
         }
     }
 
     suspend fun setThemeMode(mode: MatrixThemeMode) {
+        _userProfile.update { it.copy(themeMode = mode) }
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
     suspend fun updateCalibration(calibration: OverlayCalibration) {
+        _userProfile.update { it.copy(overlayCalibration = calibration) }
         context.dataStore.edit { prefs ->
             prefs[Keys.OVERLAY_CALIBRATION] = json.encodeToString(OverlayCalibration.serializer(), calibration)
         }
@@ -103,6 +139,14 @@ class UserPreferencesRepository(private val context: Context) {
         draftSide: DraftSide,
         syncedAtEpochMs: Long
     ) {
+        _userProfile.update {
+            it.copy(
+                masteredHeroIds = masteredHeroIds,
+                preferredLanes = preferredLanes,
+                draftSide = draftSide,
+                lastCloudSyncEpochMs = syncedAtEpochMs
+            )
+        }
         context.dataStore.edit { prefs ->
             prefs[Keys.MASTERED_HERO_IDS] = masteredHeroIds.map { it.toString() }.toSet()
             prefs[Keys.PREFERRED_LANES] = preferredLanes

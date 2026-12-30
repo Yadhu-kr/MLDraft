@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +45,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -56,11 +61,13 @@ import com.draftforge.mlcounter.ui.theme.TuiTheme
 val HairShape = RoundedCornerShape(2.dp)
 
 /**
- * Draws a faint hairline coordinate grid directly behind content at zero composable cost.
+ * Draws a faint hairline coordinate grid directly behind content at zero recomposition cost.
+ * Reading [scrollOffsetY] exclusively inside drawBehind shifts horizontal lines 1:1 with scroll.
  */
 fun Modifier.matrixGridBackground(
     gridColor: Color,
-    cellDp: Dp = 24.dp
+    cellDp: Dp = 24.dp,
+    scrollOffsetY: () -> Float = { 0f }
 ): Modifier = drawBehind {
     val step = cellDp.toPx()
     if (step <= 0f) return@drawBehind
@@ -75,16 +82,59 @@ fun Modifier.matrixGridBackground(
         )
         x += step
     }
-    var y = 0f
+    val offsetY = scrollOffsetY()
+    val modY = ((offsetY % step) + step) % step
+    var y = modY - step
     while (y <= size.height) {
-        drawLine(
-            color = gridColor,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
-            strokeWidth = stroke
-        )
+        if (y >= 0f) {
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = stroke
+            )
+        }
         y += step
     }
+}
+
+/**
+ * Wraps any scrollable screen so the 24dp Espresso/Parchment coordinate grid scrolls smoothly
+ * 1:1 with nested vertical scroll deltas without triggering recompositions.
+ */
+@Composable
+fun MatrixScrollGridContainer(
+    gridOffsetY: MutableFloatState,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val p = TuiTheme.palette
+    val nestedConnection = remember(gridOffsetY) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (consumed.y != 0f) {
+                    gridOffsetY.floatValue += consumed.y
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(p.bg)
+            .matrixGridBackground(
+                gridColor = p.gridLine,
+                cellDp = 24.dp,
+                scrollOffsetY = { gridOffsetY.floatValue }
+            )
+            .nestedScroll(nestedConnection),
+        content = content
+    )
 }
 
 /**

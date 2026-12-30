@@ -113,7 +113,6 @@ class DraftScreenCapturer(
             image.close()
         }
 
-        if (fullBitmap == null) return null
         return try {
             val w = fullBitmap.width
             val h = fullBitmap.height

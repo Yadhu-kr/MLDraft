@@ -261,7 +261,7 @@ class MlbbRepository(private val context: Context) {
                     id = hid,
                     name = name,
                     roles = roles,
-                    lanes = lanes,
+                    lanes = resolveLanes(name, roles, lanes),
                     specialities = specs,
                     headUrl = h["head"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     smallmapUrl = h["smallmap"]?.jsonPrimitive?.contentOrNull.orEmpty(),
@@ -328,6 +328,20 @@ class MlbbRepository(private val context: Context) {
         if (!url.contains("wsrv.nl/?url=")) return url
         val encoded = url.substringAfter("url=", "").substringBefore("&")
         return if (encoded.isNotEmpty()) URLDecoder.decode(encoded, "UTF-8") else url
+    }
+
+    private fun resolveLanes(name: String, roles: List<String>, rawLanes: List<String>): List<String> {
+        val cleaned = rawLanes.filter { it.isNotBlank() }
+        if (cleaned.isNotEmpty()) return cleaned
+        LANE_OVERRIDES[name.trim().lowercase()]?.let { return it }
+        val rSet = roles.map { it.lowercase() }.toSet()
+        val fallback = mutableListOf<String>()
+        if ("marksman" in rSet) fallback += "Gold Lane"
+        if ("mage" in rSet) fallback += "Mid Lane"
+        if ("assassin" in rSet) fallback += "Jungle"
+        if ("fighter" in rSet) fallback += "Exp Lane"
+        if ("tank" in rSet || "support" in rSet) fallback += "Roam"
+        return fallback
     }
 
     private fun deriveThreatTags(
@@ -476,6 +490,13 @@ class MlbbRepository(private val context: Context) {
                 ALL_ROLES,
                 "Revives you once on death for a second chance in late-game fights."
             )
+        )
+
+        private val LANE_OVERRIDES = mapOf(
+            "balmond" to listOf("Jungle", "Exp Lane"),
+            "jawhead" to listOf("Exp Lane", "Roam", "Jungle"),
+            "kimmy" to listOf("Gold Lane", "Mid Lane"),
+            "selena" to listOf("Mid Lane", "Roam")
         )
 
         private val THREAT_OVERRIDES = mapOf(

@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.draftforge.mlcounter.data.model.MatrixThemeMode
-import com.draftforge.mlcounter.data.model.UserProfile
 import com.draftforge.mlcounter.overlay.DraftOverlayService
 import com.draftforge.mlcounter.ui.DraftForgeApp
 import com.draftforge.mlcounter.ui.theme.DraftForgeTheme
@@ -45,7 +44,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as DraftForgeApplication).container
 
         setContent {
-            val profile by container.preferencesRepository.userProfile.collectAsState(initial = UserProfile())
+            val profile by container.preferencesRepository.userProfile.collectAsState()
             val isLight = profile.themeMode == MatrixThemeMode.PARCHMENT
 
             LaunchedEffect(isLight) {
