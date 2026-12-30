@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.draftforge.mlcounter.data.model.AppThemeMode
 import com.draftforge.mlcounter.data.model.DraftSide
 import com.draftforge.mlcounter.data.model.MatrixThemeMode
 import com.draftforge.mlcounter.data.model.OverlayCalibration
@@ -35,6 +36,7 @@ class UserPreferencesRepository(private val context: Context) {
         val PREFERRED_LANES = stringSetPreferencesKey("preferred_lanes")
         val DRAFT_SIDE = stringPreferencesKey("draft_side")
         val THEME_MODE = stringPreferencesKey("matrix_theme_mode")
+        val APP_THEME_MODE_V2 = stringPreferencesKey("app_theme_mode_v2")
         val OVERLAY_CALIBRATION = stringPreferencesKey("overlay_calibration_json")
         val LAST_CLOUD_SYNC_MS = longPreferencesKey("last_cloud_sync_ms")
     }
@@ -65,6 +67,9 @@ class UserPreferencesRepository(private val context: Context) {
         val theme = prefs[Keys.THEME_MODE]
             ?.let { runCatching { MatrixThemeMode.valueOf(it) }.getOrNull() }
             ?: MatrixThemeMode.ESPRESSO
+        val appTheme = prefs[Keys.APP_THEME_MODE_V2]
+            ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
+            ?: AppThemeMode.SAGE_LIGHT
         val calibration = prefs[Keys.OVERLAY_CALIBRATION]
             ?.let { runCatching { json.decodeFromString(OverlayCalibration.serializer(), it) }.getOrNull() }
             ?: OverlayCalibration()
@@ -75,6 +80,7 @@ class UserPreferencesRepository(private val context: Context) {
             preferredLanes = lanes,
             draftSide = side,
             themeMode = theme,
+            appThemeMode = appTheme,
             overlayCalibration = calibration,
             lastCloudSyncEpochMs = lastSync
         )
@@ -123,6 +129,13 @@ class UserPreferencesRepository(private val context: Context) {
         _userProfile.update { it.copy(themeMode = mode) }
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        _userProfile.update { it.copy(appThemeMode = mode) }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_THEME_MODE_V2] = mode.name
         }
     }
 

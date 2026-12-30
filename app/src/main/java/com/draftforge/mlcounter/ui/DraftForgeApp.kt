@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,22 +22,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +50,9 @@ import com.draftforge.mlcounter.data.model.Hero
 import com.draftforge.mlcounter.data.model.UserProfile
 import com.draftforge.mlcounter.overlay.DraftOverlayService
 import com.draftforge.mlcounter.ui.components.HeroPickerScreen
-import com.draftforge.mlcounter.ui.components.StatusDot
+import com.draftforge.mlcounter.ui.components.SageBottomNavIcon
+import com.draftforge.mlcounter.ui.components.SageNavIconType
+import com.draftforge.mlcounter.ui.components.SageStatusDot
 import com.draftforge.mlcounter.ui.draft.DraftScreen
 import com.draftforge.mlcounter.ui.draft.DraftViewModel
 import com.draftforge.mlcounter.ui.draft.PickerTargetType
@@ -56,14 +60,14 @@ import com.draftforge.mlcounter.ui.items.ItemsScreen
 import com.draftforge.mlcounter.ui.mastery.HeroDetailScreen
 import com.draftforge.mlcounter.ui.mastery.MasteryScreen
 import com.draftforge.mlcounter.ui.overlay.OverlayScreen
-import com.draftforge.mlcounter.ui.theme.TuiTheme
+import com.draftforge.mlcounter.ui.theme.SageTheme
 import kotlinx.coroutines.launch
 
-private enum class RootTab(val label: String) {
-    DRAFT("Draft"),
-    ITEMS("Items"),
-    MASTERY("Mastery"),
-    OVERLAY("Overlay")
+private enum class RootTab(val label: String, val iconType: SageNavIconType) {
+    DRAFT("Draft", SageNavIconType.DRAFT),
+    ITEMS("Items", SageNavIconType.ITEMS),
+    MASTERY("Mastery", SageNavIconType.MASTERY),
+    OVERLAY("Overlay", SageNavIconType.OVERLAY)
 }
 
 private sealed interface NavState {
@@ -78,29 +82,22 @@ fun DraftForgeApp(
     profile: UserProfile,
     onRequestStartOverlay: () -> Unit
 ) {
-    val p = TuiTheme.palette
+    val p = SageTheme.palette
     val scope = rememberCoroutineScope()
     var currentTab by remember { mutableStateOf(RootTab.DRAFT) }
     var detailHero by remember { mutableStateOf<Hero?>(null) }
 
-    // Hoisted scroll states & grid scroll offsets so switching tabs or opening/closing details
-    // ALWAYS returns to the exact scroll position, grid alignment, and filter state.
+    // Hoisted scroll states & filter states so switching tabs or returning from details
+    // ALWAYS keeps your exact scroll position and filters.
     val draftListState = rememberLazyListState()
     val itemsListState = rememberLazyListState()
     val masteryListState = rememberLazyListState()
     val overlayListState = rememberLazyListState()
 
-    val draftGridY = remember { mutableFloatStateOf(0f) }
-    val itemsGridY = remember { mutableFloatStateOf(0f) }
-    val masteryGridY = remember { mutableFloatStateOf(0f) }
-    val overlayGridY = remember { mutableFloatStateOf(0f) }
-
-    // Hoisted Items filter state
     var itemsQuery by remember { mutableStateOf("") }
     var itemsCategory by remember { mutableStateOf("All") }
     val itemsLastFilterKey = remember { mutableListOf("|All") }
 
-    // Hoisted Mastery filter state
     var masteryQuery by remember { mutableStateOf("") }
     var masteryRole by remember { mutableStateOf("ALL") }
     var masteryLane by remember { mutableStateOf("ALL") }
@@ -137,43 +134,60 @@ fun DraftForgeApp(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Minimal top header (hidden on pushed sub-screens)
+        // Airy reference-style top header ("Activities" + green dot "Connected: ...")
         if (navState is NavState.Tab) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = if (currentTab == RootTab.DRAFT) "MLDRAFT" else currentTab.label.uppercase(),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.6.sp,
-                    color = p.ink
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StatusDot(color = if (overlayRunning) p.ok else p.inkSubtle)
+                Column {
                     Text(
-                        text = if (overlayRunning) "HUD LIVE" else "STANDBY",
-                        fontFamily = FontFamily.Monospace,
+                        text = if (currentTab == RootTab.DRAFT) "MLDraft" else currentTab.label,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.5.sp,
-                        letterSpacing = 1.0.sp,
-                        color = p.inkMuted
+                        letterSpacing = (-0.4).sp,
+                        color = p.ink
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SageStatusDot(
+                            color = if (overlayRunning) p.pastelGreen else p.pastelBlue,
+                            size = 7.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        val heroCount = draftState.database?.heroes?.size ?: 0
+                        Text(
+                            text = if (overlayRunning) "Live HUD connected"
+                            else if (heroCount > 0) "Ready · $heroCount heroes"
+                            else "Loading database...",
+                            fontSize = 12.sp,
+                            color = p.inkMuted
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(p.surface)
+                        .clickable {
+                            if (currentTab == RootTab.OVERLAY) onRequestStartOverlay()
+                            else currentTab = RootTab.OVERLAY
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    SageStatusDot(
+                        color = if (overlayRunning) p.pastelGreen else p.ink,
+                        size = 8.dp
                     )
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = p.border)
         }
 
-        // Silky directional transition between tabs & pushed screens
+        // Silky directional transitions
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = navState,
@@ -196,7 +210,7 @@ fun DraftForgeApp(
                                 slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -slidePx(it) / 2 }
                         )
                 },
-                label = "draftforge_nav_transition"
+                label = "mldraft_nav_transition"
             ) { target ->
                 when (target) {
                     NavState.HeroPicker -> {
@@ -204,9 +218,9 @@ fun DraftForgeApp(
                         val db = draftState.database
                         if (picker != null && db != null) {
                             val title = when (picker.type) {
-                                PickerTargetType.ENEMY -> "ENEMY SLOT ${picker.slotIndex + 1}"
-                                PickerTargetType.ALLY -> "ALLY SLOT ${picker.slotIndex + 1}"
-                                PickerTargetType.BAN -> "ADD BAN"
+                                PickerTargetType.ENEMY -> "Enemy Slot ${picker.slotIndex + 1}"
+                                PickerTargetType.ALLY -> "Ally Slot ${picker.slotIndex + 1}"
+                                PickerTargetType.BAN -> "Add Ban"
                             }
                             val currentHeroId = when (picker.type) {
                                 PickerTargetType.ENEMY -> draftState.draftState.enemyIds.getOrNull(picker.slotIndex)
@@ -255,14 +269,12 @@ fun DraftForgeApp(
                             state = draftState,
                             viewModel = draftViewModel,
                             listState = draftListState,
-                            gridOffsetY = draftGridY,
                             onLaunchOverlay = onRequestStartOverlay,
                             onOpenMasteryTab = { currentTab = RootTab.MASTERY }
                         )
                         RootTab.ITEMS -> ItemsScreen(
                             container = container,
                             listState = itemsListState,
-                            gridOffsetY = itemsGridY,
                             query = itemsQuery,
                             selectedCategory = itemsCategory,
                             lastFilterKeyRef = itemsLastFilterKey,
@@ -273,7 +285,6 @@ fun DraftForgeApp(
                             container = container,
                             profile = profile,
                             listState = masteryListState,
-                            gridOffsetY = masteryGridY,
                             query = masteryQuery,
                             selectedRole = masteryRole,
                             selectedLane = masteryLane,
@@ -289,7 +300,6 @@ fun DraftForgeApp(
                             container = container,
                             profile = profile,
                             listState = overlayListState,
-                            gridOffsetY = overlayGridY,
                             onRequestStartOverlay = onRequestStartOverlay
                         )
                     }
@@ -297,14 +307,13 @@ fun DraftForgeApp(
             }
         }
 
-        // Clean 4-item bottom navigation bar matching Bubble
+        // Clean pure-white bottom navigation bar matching reference
         if (navState is NavState.Tab) {
-            HorizontalDivider(thickness = 1.dp, color = p.border)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(p.surface)
-                    .height(56.dp),
+                    .background(p.navBar)
+                    .height(62.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RootTab.entries.forEach { tab ->
@@ -317,18 +326,16 @@ fun DraftForgeApp(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(2.dp)
-                                .fillMaxWidth(0.45f)
-                                .background(if (selected) p.ink else p.surface)
+                        SageBottomNavIcon(
+                            type = tab.iconType,
+                            selected = selected,
+                            tint = if (selected) p.ink else p.inkMuted
                         )
-                        Box(modifier = Modifier.height(6.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = tab.label,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 11.5.sp,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) p.ink else p.inkMuted,
                             maxLines = 1
                         )

@@ -94,6 +94,12 @@ enum class MatrixThemeMode {
 }
 
 @Serializable
+enum class AppThemeMode {
+    SAGE_LIGHT,
+    SAGE_DARK
+}
+
+@Serializable
 enum class AspectPreset(val label: String) {
     RATIO_16_9("16:9"),
     RATIO_20_9("20:9"),
@@ -149,6 +155,7 @@ data class UserProfile(
     val preferredLanes: Set<String> = emptySet(),
     val draftSide: DraftSide = DraftSide.BLUE,
     val themeMode: MatrixThemeMode = MatrixThemeMode.ESPRESSO,
+    val appThemeMode: AppThemeMode = AppThemeMode.SAGE_LIGHT,
     val overlayCalibration: OverlayCalibration = OverlayCalibration(),
     val lastCloudSyncEpochMs: Long = 0L
 )

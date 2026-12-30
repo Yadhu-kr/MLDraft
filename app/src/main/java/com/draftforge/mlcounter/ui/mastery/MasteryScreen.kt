@@ -3,7 +3,6 @@ package com.draftforge.mlcounter.ui.mastery
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,25 +15,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,44 +43,46 @@ import com.draftforge.mlcounter.data.model.UserProfile
 import com.draftforge.mlcounter.data.sync.CloudSyncState
 import com.draftforge.mlcounter.domain.CounterItemEngine
 import com.draftforge.mlcounter.domain.DraftRecommendationEngine
-import com.draftforge.mlcounter.ui.components.DottedLeaderRow
-import com.draftforge.mlcounter.ui.components.HairShape
 import com.draftforge.mlcounter.ui.components.HeroAvatar
-import com.draftforge.mlcounter.ui.components.MatrixActionButton
-import com.draftforge.mlcounter.ui.components.MatrixFilterRow
-import com.draftforge.mlcounter.ui.components.MatrixScrollGridContainer
-import com.draftforge.mlcounter.ui.components.MatrixSearchInput
-import com.draftforge.mlcounter.ui.components.MatrixSectionLabel
-import com.draftforge.mlcounter.ui.components.MatrixSubScreenHeader
-import com.draftforge.mlcounter.ui.components.ReticleViewport
-import com.draftforge.mlcounter.ui.theme.TuiTheme
+import com.draftforge.mlcounter.ui.components.PillShape
+import com.draftforge.mlcounter.ui.components.SageActionButton
+import com.draftforge.mlcounter.ui.components.SageCapsuleBarChart
+import com.draftforge.mlcounter.ui.components.SageCard
+import com.draftforge.mlcounter.ui.components.SageCardDivider
+import com.draftforge.mlcounter.ui.components.SageFilterPills
+import com.draftforge.mlcounter.ui.components.SagePillBackHeader
+import com.draftforge.mlcounter.ui.components.SagePillSearchBar
+import com.draftforge.mlcounter.ui.components.SageProgressRing
+import com.draftforge.mlcounter.ui.components.SageSectionHeader
+import com.draftforge.mlcounter.ui.components.SageStatusDot
+import com.draftforge.mlcounter.ui.theme.SageTheme
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val MASTERY_ROLES = listOf(
-    "ALL" to "ALL",
-    "MASTERED" to "★ MASTERED",
-    "Tank" to "TANK",
-    "Fighter" to "FIGHTER",
-    "Assassin" to "ASSASSIN",
+    "ALL" to "All",
+    "MASTERED" to "★ Starred",
+    "Tank" to "Tank",
+    "Fighter" to "Fighter",
+    "Assassin" to "Assassin",
     "Marksman" to "MM",
-    "Mage" to "MAGE",
-    "Support" to "SUPPORT"
+    "Mage" to "Mage",
+    "Support" to "Support"
 )
 
 private val HERO_LANE_FILTERS = listOf(
-    "ALL" to "ALL LANES",
-    "Gold Lane" to "GOLD",
-    "Mid Lane" to "MID",
-    "Exp Lane" to "EXP",
-    "Jungle" to "JUNGLE",
-    "Roam" to "ROAM"
+    "ALL" to "All Lanes",
+    "Gold Lane" to "Gold",
+    "Mid Lane" to "Mid",
+    "Exp Lane" to "Exp",
+    "Jungle" to "Jungle",
+    "Roam" to "Roam"
 )
 
 private val PREFERRED_LANE_OPTIONS = DraftRecommendationEngine.CORE_LANES.map {
-    it to it.replace(" Lane", "").uppercase()
+    it to it.replace(" Lane", "")
 }
 
 @Composable
@@ -90,7 +90,6 @@ fun MasteryScreen(
     container: AppContainer,
     profile: UserProfile,
     listState: LazyListState,
-    gridOffsetY: MutableFloatState,
     query: String,
     selectedRole: String,
     selectedLane: String,
@@ -104,14 +103,19 @@ fun MasteryScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val p = TuiTheme.palette
+    val p = SageTheme.palette
     val db by container.mlbbRepository.database.collectAsState()
     val syncState by container.cloudSyncManager.state.collectAsState()
-
     val allHeroes = db?.heroes.orEmpty()
 
-    // Stable alphabetical order so toggling ★ updates in-place with ZERO teleporting or scroll jumps.
-    val filteredHeroes = remember(allHeroes, query, selectedRole, selectedLane, if (selectedRole == "MASTERED") profile.masteredHeroIds else Unit) {
+    // Stable alphabetical order so starring updates in-place without jumping.
+    val filteredHeroes = remember(
+        allHeroes,
+        query,
+        selectedRole,
+        selectedLane,
+        if (selectedRole == "MASTERED") profile.masteredHeroIds else Unit
+    ) {
         val q = query.trim()
         val laneNorm = if (selectedLane == "ALL") null else DraftRecommendationEngine.normalizeLane(selectedLane)
         allHeroes.filter { h ->
@@ -131,7 +135,6 @@ fun MasteryScreen(
         }.sortedBy { it.name }
     }
 
-    // Only scroll back to top when the user explicitly changes a filter/search — NEVER when returning from detail!
     val filterKey = "$query|$selectedRole|$selectedLane"
     LaunchedEffect(filterKey) {
         if (lastFilterKeyRef.firstOrNull() != filterKey) {
@@ -143,191 +146,215 @@ fun MasteryScreen(
     }
 
     val hasActiveFilter = query.isNotBlank() || selectedRole != "ALL" || selectedLane != "ALL"
+    val masteryFraction = if (allHeroes.isNotEmpty()) {
+        profile.masteredHeroIds.size.toFloat() / allHeroes.size.toFloat()
+    } else 0f
 
-    MatrixScrollGridContainer(gridOffsetY = gridOffsetY) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
-        ) {
-            item(key = "header", contentType = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Cloud sync section
-                    MatrixSectionLabel(text = "CLOUD SYNC")
-                    val syncStatusText = when (syncState) {
-                        CloudSyncState.NotConfigured -> "LOCAL ONLY"
-                        CloudSyncState.SignedOut -> "SIGNED OUT"
-                        CloudSyncState.Syncing -> "SYNCING..."
-                        is CloudSyncState.SignedIn -> {
-                            val s = syncState as CloudSyncState.SignedIn
-                            val ts = if (s.lastSyncedEpochMs > 0L) s.lastSyncedEpochMs else profile.lastCloudSyncEpochMs
-                            if (ts > 0L) SimpleDateFormat("MMM d HH:mm", Locale.getDefault()).format(Date(ts)).uppercase()
-                            else "SIGNED IN"
-                        }
-                        is CloudSyncState.Error -> "ERROR"
-                    }
-                    val syncSubtitle = when (syncState) {
-                        CloudSyncState.NotConfigured -> "Add app/google-services.json to enable Firebase sync."
-                        is CloudSyncState.Error -> (syncState as CloudSyncState.Error).message
-                        is CloudSyncState.SignedIn -> (syncState as CloudSyncState.SignedIn).email
-                        else -> "Sync mastered heroes across devices."
-                    }
-                    DottedLeaderRow(
-                        label = "GOOGLE SYNC",
-                        value = syncStatusText,
-                        valueColor = when (syncState) {
-                            is CloudSyncState.SignedIn -> p.ok
-                            is CloudSyncState.Error -> p.err
-                            else -> p.inkMuted
-                        },
-                        subtitle = syncSubtitle,
-                        minHeight = 42.dp
-                    )
-                    when (syncState) {
-                        CloudSyncState.SignedOut, is CloudSyncState.Error -> {
-                            MatrixActionButton(
-                                label = "SIGN IN WITH GOOGLE",
-                                primary = false,
-                                onClick = {
-                                    val act = context as? Activity ?: return@MatrixActionButton
-                                    scope.launch { container.cloudSyncManager.signInWithGoogle(act) }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        is CloudSyncState.SignedIn -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MatrixActionButton(
-                                    label = "SYNC NOW",
-                                    primary = true,
-                                    onClick = {
-                                        scope.launch {
-                                            val result = container.cloudSyncManager.syncNow(profile)
-                                            result.getOrNull()?.let { r ->
-                                                container.preferencesRepository.replaceFromCloud(
-                                                    r.masteredHeroIds,
-                                                    r.preferredLanes,
-                                                    r.draftSide,
-                                                    r.syncedAtEpochMs
-                                                )
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MatrixActionButton(
-                                    label = "SIGN OUT",
-                                    primary = false,
-                                    onClick = { container.cloudSyncManager.signOut() },
-                                    modifier = Modifier.weight(1f)
-                                )
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "summary_card", contentType = "summary") {
+            SageCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${profile.masteredHeroIds.size} Mastered Heroes",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.ink
+                        )
+                        val syncSubtitle = when (syncState) {
+                            CloudSyncState.NotConfigured -> "Local mode · Add google-services.json for sync"
+                            CloudSyncState.SignedOut -> "Google Sync signed out"
+                            CloudSyncState.Syncing -> "Syncing with Firestore..."
+                            is CloudSyncState.Error -> (syncState as CloudSyncState.Error).message
+                            is CloudSyncState.SignedIn -> {
+                                val s = syncState as CloudSyncState.SignedIn
+                                val ts = if (s.lastSyncedEpochMs > 0L) s.lastSyncedEpochMs else profile.lastCloudSyncEpochMs
+                                val dateStr = if (ts > 0L) SimpleDateFormat("MMM d HH:mm", Locale.getDefault()).format(Date(ts)) else "Ready"
+                                "${s.email} · $dateStr"
                             }
                         }
-                        else -> Unit
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = p.border)
-
-                    // Collapsible Draft Preferred Lanes (kept separate from Hero Pool filters)
-                    DottedLeaderRow(
-                        label = "DRAFT PREFERRED LANES (${profile.preferredLanes.size})",
-                        value = if (showPreferredLanes) "HIDE" else "EDIT",
-                        showChevron = !showPreferredLanes,
-                        subtitle = if (profile.preferredLanes.isEmpty()) "Optional draft score bonus" else profile.preferredLanes.joinToString(", ") { it.replace(" Lane", "").uppercase() },
-                        minHeight = 42.dp,
-                        onClick = onToggleShowPreferredLanes
-                    )
-                    if (showPreferredLanes) {
-                        MatrixFilterRow(
-                            options = PREFERRED_LANE_OPTIONS,
-                            selectedKeys = profile.preferredLanes,
-                            onToggle = { lane ->
-                                scope.launch { container.preferencesRepository.togglePreferredLane(lane) }
-                            }
+                        Text(
+                            text = syncSubtitle,
+                            fontSize = 11.5.sp,
+                            color = p.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(Modifier.width(12.dp))
+                    SageProgressRing(
+                        fraction = masteryFraction.coerceAtLeast(if (profile.masteredHeroIds.isNotEmpty()) 0.08f else 0f),
+                        color = p.pastelYellow,
+                        size = 44.dp,
+                        strokeWidth = 5.dp
+                    )
+                }
 
-                    // Hero pool filters
-                    MatrixSearchInput(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        placeholder = "SEARCH HERO, ROLE, OR LANE..."
-                    )
-                    MatrixFilterRow(
-                        options = MASTERY_ROLES,
-                        selectedKeys = setOf(selectedRole),
-                        onToggle = onRoleChange
-                    )
-                    MatrixFilterRow(
-                        options = HERO_LANE_FILTERS,
-                        selectedKeys = setOf(selectedLane),
-                        onToggle = onLaneChange
-                    )
-                    MatrixSectionLabel(
-                        text = "HERO POOL · ${profile.masteredHeroIds.size} STARRED",
-                        trailing = if (hasActiveFilter) "${filteredHeroes.size}/${allHeroes.size} · CLEAR" else "${allHeroes.size}",
-                        trailingColor = if (hasActiveFilter) p.warn else p.ink,
-                        onTrailingClick = if (hasActiveFilter) {
-                            {
-                                onQueryChange("")
-                                onRoleChange("ALL")
-                                onLaneChange("ALL")
-                            }
-                        } else null
+                when (syncState) {
+                    CloudSyncState.SignedOut, is CloudSyncState.Error -> {
+                        Spacer(Modifier.height(10.dp))
+                        SageActionButton(
+                            label = "Sign in with Google",
+                            primary = false,
+                            onClick = {
+                                val act = context as? Activity ?: return@SageActionButton
+                                scope.launch { container.cloudSyncManager.signInWithGoogle(act) }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(p.surfaceSubtle, PillShape)
+                        )
+                    }
+                    is CloudSyncState.SignedIn -> {
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SageActionButton(
+                                label = "Sync Now",
+                                primary = true,
+                                onClick = {
+                                    scope.launch {
+                                        val result = container.cloudSyncManager.syncNow(profile)
+                                        result.getOrNull()?.let { r ->
+                                            container.preferencesRepository.replaceFromCloud(
+                                                r.masteredHeroIds,
+                                                r.preferredLanes,
+                                                r.draftSide,
+                                                r.syncedAtEpochMs
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SageActionButton(
+                                label = "Sign Out",
+                                primary = false,
+                                onClick = { container.cloudSyncManager.signOut() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(p.surfaceSubtle, PillShape)
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+
+                Spacer(Modifier.height(12.dp))
+                SageCardDivider()
+                Spacer(Modifier.height(10.dp))
+
+                SageSectionHeader(
+                    title = "Preferred Lanes (${profile.preferredLanes.size})",
+                    subtitle = if (profile.preferredLanes.isEmpty()) "Optional draft score boost" else profile.preferredLanes.joinToString(", ") { it.replace(" Lane", "") },
+                    actionLabel = if (showPreferredLanes) "Hide" else "Edit",
+                    onAction = onToggleShowPreferredLanes
+                )
+                if (showPreferredLanes) {
+                    Spacer(Modifier.height(10.dp))
+                    SageFilterPills(
+                        options = PREFERRED_LANE_OPTIONS,
+                        selectedKeys = profile.preferredLanes,
+                        onToggle = { lane ->
+                            scope.launch { container.preferencesRepository.togglePreferredLane(lane) }
+                        }
                     )
                 }
             }
+        }
 
-            if (filteredHeroes.isEmpty()) {
-                item(key = "empty_mastery", contentType = "empty") {
+        item(key = "controls", contentType = "controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SagePillSearchBar(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    placeholder = "Search hero, role, or lane..."
+                )
+                SageFilterPills(
+                    options = MASTERY_ROLES,
+                    selectedKeys = setOf(selectedRole),
+                    onToggle = onRoleChange
+                )
+                SageFilterPills(
+                    options = HERO_LANE_FILTERS,
+                    selectedKeys = setOf(selectedLane),
+                    onToggle = onLaneChange
+                )
+                SageSectionHeader(
+                    title = "Hero Pool",
+                    subtitle = if (hasActiveFilter) "${filteredHeroes.size} of ${allHeroes.size} heroes" else "${allHeroes.size} heroes",
+                    actionLabel = if (hasActiveFilter) "Clear" else null,
+                    onAction = if (hasActiveFilter) {
+                        {
+                            onQueryChange("")
+                            onRoleChange("ALL")
+                            onLaneChange("ALL")
+                        }
+                    } else null
+                )
+            }
+        }
+
+        if (filteredHeroes.isEmpty()) {
+            item(key = "empty_mastery", contentType = "empty") {
+                SageCard {
                     Text(
                         text = if (selectedRole == "MASTERED" && profile.masteredHeroIds.isEmpty()) {
-                            "No heroes starred yet. Switch to ALL and tap ☆ beside heroes you play."
+                            "No heroes starred yet. Switch to All and tap ☆ beside heroes you play."
                         } else {
                             "No heroes match current filters."
                         },
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = p.inkMuted,
-                        modifier = Modifier.padding(vertical = 20.dp)
+                        fontSize = 13.sp,
+                        color = p.inkMuted
                     )
                 }
-            } else {
-                items(
-                    items = filteredHeroes,
-                    key = { it.id },
-                    contentType = { "mastery_hero" }
-                ) { hero ->
-                    val isMastered = hero.id in profile.masteredHeroIds
+            }
+        } else {
+            items(
+                items = filteredHeroes,
+                key = { it.id },
+                contentType = { "mastery_hero" }
+            ) { hero ->
+                val isMastered = hero.id in profile.masteredHeroIds
+                SageCard(
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.clickable { onOpenHeroDetail(hero) }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 60.dp)
-                            .clickable { onOpenHeroDetail(hero) }
-                            .padding(vertical = 6.dp),
+                            .defaultMinSize(minHeight = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         HeroAvatar(
                             hero = hero,
-                            size = 42.dp,
-                            borderColor = if (isMastered) p.warn else p.borderStrong
+                            size = 44.dp,
+                            borderColor = if (isMastered) p.pastelYellow else null,
+                            borderWidth = 2.5.dp
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = hero.name.uppercase(),
-                                fontFamily = FontFamily.Monospace,
+                                text = hero.name,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 color = p.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${hero.tier} · ${hero.roles.joinToString("/").uppercase()} · ${hero.lanes.joinToString("/") { it.replace(" Lane", "").uppercase() }}",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                text = "${hero.tier} · ${hero.roles.joinToString("/")} · ${hero.lanes.joinToString("/") { it.replace(" Lane", "") }}",
+                                fontSize = 11.5.sp,
                                 color = p.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -335,19 +362,16 @@ fun MasteryScreen(
                         }
                         Text(
                             text = "${"%.1f".format(hero.winRatePct)}%",
-                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            color = if (hero.winRatePct >= 50.0) p.ok else p.inkMuted
+                            fontSize = 12.5.sp,
+                            color = if (hero.winRatePct >= 50.0) p.okText else p.inkMuted
                         )
-                        Spacer(Modifier.width(6.dp))
-                        // Dedicated generous 50x48dp star button isolated from row click
+                        Spacer(Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 50.dp, minHeight = 48.dp)
-                                .clip(HairShape)
-                                .background(if (isMastered) p.surfaceAlt else p.bg.copy(alpha = 0f))
-                                .border(1.dp, if (isMastered) p.warn else p.border, HairShape)
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(if (isMastered) p.pastelYellow.copy(alpha = 0.30f) else p.surfaceSubtle)
                                 .clickable {
                                     scope.launch { container.preferencesRepository.toggleMasteredHero(hero.id) }
                                 },
@@ -355,13 +379,11 @@ fun MasteryScreen(
                         ) {
                             Text(
                                 text = if (isMastered) "★" else "☆",
-                                fontFamily = FontFamily.Monospace,
                                 fontSize = 18.sp,
-                                color = if (isMastered) p.warn else p.inkMuted
+                                color = if (isMastered) p.warnText else p.inkMuted
                             )
                         }
                     }
-                    HorizontalDivider(thickness = 1.dp, color = p.border)
                 }
             }
         }
@@ -369,7 +391,8 @@ fun MasteryScreen(
 }
 
 /**
- * Full-screen pushed Hero Detail screen with scrolling coordinate grid.
+ * Inspired directly by the reference's right screen ("Outdoor run"):
+ * Top white dual-tone capsule chart card + "Your Metrics" 2x3 card + matchup & skills cards.
  */
 @Composable
 fun HeroDetailScreen(
@@ -379,161 +402,224 @@ fun HeroDetailScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    val p = TuiTheme.palette
-    val gridOffsetY = remember { mutableFloatStateOf(0f) }
+    val p = SageTheme.palette
 
-    MatrixScrollGridContainer(gridOffsetY = gridOffsetY) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            MatrixSubScreenHeader(
-                title = hero.name.uppercase(),
-                trailing = hero.tier,
-                onBack = onBack
-            )
+    val upperBars = remember(hero.strongAgainst) {
+        hero.strongAgainst.take(10).map { it.increaseWinRatePct.toFloat().coerceAtLeast(0.4f) }
+            .ifEmpty { listOf(1.2f, 2.1f, 1.5f, 2.8f, 1.9f, 2.4f) }
+    }
+    val lowerBars = remember(hero.synergies) {
+        hero.synergies.take(10).map { it.increaseWinRatePct.toFloat().coerceAtLeast(0.4f) }
+            .ifEmpty { listOf(0.9f, 1.4f, 1.0f, 1.8f, 1.2f, 1.6f) }
+    }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item(key = "summary") {
-                    ReticleViewport(contentPadding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HeroAvatar(
-                                hero = hero,
-                                size = 56.dp,
-                                borderColor = if (isMastered) p.warn else p.borderStrong
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = hero.name.uppercase(),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = p.ink
-                                )
-                                Text(
-                                    text = "${hero.roles.joinToString("/").uppercase()} · ${hero.lanes.joinToString("/").uppercase()}",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.5.sp,
-                                    color = p.inkMuted
-                                )
-                                if (hero.threatTags.isNotEmpty()) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = hero.threatTags.joinToString(" · ") {
-                                            CounterItemEngine.threatLabel(it).uppercase()
-                                        },
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        color = p.err,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg)
+    ) {
+        SagePillBackHeader(title = hero.name, onBack = onBack)
 
-                item(key = "stats") {
-                    Column {
-                        MatrixActionButton(
-                            label = if (isMastered) "★ MASTERED — REMOVE" else "☆ ADD TO MASTERED POOL",
-                            primary = !isMastered,
-                            onClick = onToggleMastered,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        MatrixSectionLabel(text = "RANKED STATS")
-                        DottedLeaderRow("WIN RATE", "${"%.2f".format(hero.winRatePct)}%", valueColor = if (hero.winRatePct >= 50.0) p.ok else p.err, minHeight = 40.dp)
-                        DottedLeaderRow("PICK RATE", "${"%.2f".format(hero.pickRatePct)}%", minHeight = 40.dp)
-                        DottedLeaderRow("BAN RATE", "${"%.2f".format(hero.banRatePct)}%", valueColor = p.err, minHeight = 40.dp)
-                    }
-                }
-
-                if (hero.counteredBy.isNotEmpty()) {
-                    item(key = "countered_by") {
-                        Column {
-                            MatrixSectionLabel(text = "COUNTERED BY")
-                            hero.counteredBy.take(8).forEach { m ->
-                                DottedLeaderRow(
-                                    label = m.name.uppercase(),
-                                    value = "+${"%.1f".format(m.increaseWinRatePct)}%",
-                                    valueColor = p.err,
-                                    minHeight = 38.dp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hero.strongAgainst.isNotEmpty()) {
-                    item(key = "strong_against") {
-                        Column {
-                            MatrixSectionLabel(text = "STRONG AGAINST")
-                            hero.strongAgainst.take(8).forEach { m ->
-                                DottedLeaderRow(
-                                    label = m.name.uppercase(),
-                                    value = "+${"%.1f".format(m.increaseWinRatePct)}%",
-                                    valueColor = p.ok,
-                                    minHeight = 38.dp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hero.synergies.isNotEmpty()) {
-                    item(key = "synergies") {
-                        Column {
-                            MatrixSectionLabel(text = "BEST SYNERGIES")
-                            hero.synergies.take(8).forEach { m ->
-                                DottedLeaderRow(
-                                    label = m.name.uppercase(),
-                                    value = "+${"%.1f".format(m.increaseWinRatePct)}%",
-                                    valueColor = p.warn,
-                                    minHeight = 38.dp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hero.skills.isNotEmpty()) {
-                    item(key = "skills_header") {
-                        MatrixSectionLabel(text = "SKILLS")
-                    }
-                    items(
-                        items = hero.skills,
-                        key = { "${it.id}_${it.name}" },
-                        contentType = { "skill_row" }
-                    ) { skill ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top chart card echoing the "1883 Kcal" card
+            item(key = "chart_card") {
+                SageCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = skill.name.uppercase(),
-                                fontFamily = FontFamily.Monospace,
+                                text = "${"%.1f".format(hero.winRatePct)}% WR",
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
+                                color = p.ink
+                            )
+                            Text(
+                                text = "${hero.roles.joinToString("/")} · ${hero.lanes.joinToString("/")}",
                                 fontSize = 12.sp,
+                                color = p.inkMuted
+                            )
+                        }
+                        HeroAvatar(
+                            hero = hero,
+                            size = 52.dp,
+                            borderColor = if (isMastered) p.pastelYellow else p.pastelGreen,
+                            borderWidth = 2.5.dp
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SageStatusDot(color = p.pastelYellow, size = 8.dp)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Synergy delta", fontSize = 11.5.sp, color = p.inkMuted)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SageStatusDot(color = p.pastelBlue, size = 8.dp)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Counter delta", fontSize = 11.5.sp, color = p.inkMuted)
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    SageCapsuleBarChart(
+                        upperValues = upperBars,
+                        lowerValues = lowerBars,
+                        upperColor = p.pastelBlue,
+                        lowerColor = p.pastelYellow,
+                        leftCaption = "Top 1",
+                        rightCaption = "Top ${maxOf(upperBars.size, lowerBars.size)}"
+                    )
+                }
+            }
+
+            // "Your Metrics" 2x3 grid card
+            item(key = "metrics_card") {
+                SageCard {
+                    SageSectionHeader(
+                        title = "Hero Metrics",
+                        subtitle = hero.threatTags.take(3).joinToString(" · ") { CounterItemEngine.threatLabel(it) }
+                            .ifBlank { "Mythic 7d ranked snapshot" }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        MetricCell("Win Rate", "${"%.1f".format(hero.winRatePct)}%", p.pastelGreen, Modifier.weight(1f))
+                        MetricCell("Pick Rate", "${"%.1f".format(hero.pickRatePct)}%", p.pastelBlue, Modifier.weight(1f))
+                        MetricCell("Ban Rate", "${"%.1f".format(hero.banRatePct)}%", p.pastelCoral, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        MetricCell("Meta Tier", hero.tier, p.pastelYellow, Modifier.weight(1f))
+                        MetricCell("Score", "${"%.0f".format(hero.metaScore)}", p.pastelBlue, Modifier.weight(1f))
+                        MetricCell("Role", hero.roles.firstOrNull() ?: "—", p.pastelGreen, Modifier.weight(1f))
+                    }
+                }
+            }
+
+            item(key = "mastery_cta") {
+                SageActionButton(
+                    label = if (isMastered) "★ Mastered — Remove from pool" else "☆ Add to Mastered Pool",
+                    primary = !isMastered,
+                    onClick = onToggleMastered,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (hero.counteredBy.isNotEmpty()) {
+                item(key = "countered_by") {
+                    MatchupListCard(
+                        title = "Countered By",
+                        entries = hero.counteredBy.take(8).map { it.name to "+${"%.1f".format(it.increaseWinRatePct)}%" },
+                        valueColor = p.errText
+                    )
+                }
+            }
+
+            if (hero.strongAgainst.isNotEmpty()) {
+                item(key = "strong_against") {
+                    MatchupListCard(
+                        title = "Strong Against",
+                        entries = hero.strongAgainst.take(8).map { it.name to "+${"%.1f".format(it.increaseWinRatePct)}%" },
+                        valueColor = p.okText
+                    )
+                }
+            }
+
+            if (hero.synergies.isNotEmpty()) {
+                item(key = "synergies") {
+                    MatchupListCard(
+                        title = "Best Synergies",
+                        entries = hero.synergies.take(8).map { it.name to "+${"%.1f".format(it.increaseWinRatePct)}%" },
+                        valueColor = p.warnText
+                    )
+                }
+            }
+
+            if (hero.skills.isNotEmpty()) {
+                item(key = "skills_card") {
+                    SageCard {
+                        SageSectionHeader(title = "Skills")
+                        Spacer(Modifier.height(10.dp))
+                        hero.skills.forEachIndexed { idx, skill ->
+                            Text(
+                                text = skill.name,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = p.ink
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = skill.desc,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                lineHeight = 16.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
                                 color = p.inkMuted
                             )
-                            Spacer(Modifier.height(8.dp))
-                            HorizontalDivider(thickness = 1.dp, color = p.border)
+                            if (idx < hero.skills.lastIndex) {
+                                Spacer(Modifier.height(10.dp))
+                                SageCardDivider()
+                                Spacer(Modifier.height(10.dp))
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricCell(
+    label: String,
+    value: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val p = SageTheme.palette
+    Column(modifier = modifier) {
+        SageStatusDot(color = dotColor, size = 10.dp)
+        Spacer(Modifier.height(6.dp))
+        Text(text = label, fontSize = 11.5.sp, color = p.inkMuted, maxLines = 1)
+        Text(
+            text = value,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = p.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun MatchupListCard(
+    title: String,
+    entries: List<Pair<String, String>>,
+    valueColor: Color
+) {
+    val p = SageTheme.palette
+    SageCard {
+        SageSectionHeader(title = title)
+        Spacer(Modifier.height(8.dp))
+        entries.forEachIndexed { idx, (name, delta) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = p.ink)
+                Text(delta, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = valueColor)
+            }
+            if (idx < entries.lastIndex) {
+                SageCardDivider()
             }
         }
     }

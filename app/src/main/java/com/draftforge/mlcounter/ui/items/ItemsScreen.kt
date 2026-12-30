@@ -1,6 +1,8 @@
 package com.draftforge.mlcounter.ui.items
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,17 +15,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,33 +32,33 @@ import com.draftforge.mlcounter.AppContainer
 import com.draftforge.mlcounter.data.model.Item
 import com.draftforge.mlcounter.domain.CounterItemEngine
 import com.draftforge.mlcounter.ui.components.ItemAvatar
-import com.draftforge.mlcounter.ui.components.MatrixFilterRow
-import com.draftforge.mlcounter.ui.components.MatrixScrollGridContainer
-import com.draftforge.mlcounter.ui.components.MatrixSearchInput
-import com.draftforge.mlcounter.ui.components.MatrixSectionLabel
-import com.draftforge.mlcounter.ui.theme.TuiTheme
+import com.draftforge.mlcounter.ui.components.PillShape
+import com.draftforge.mlcounter.ui.components.SageCard
+import com.draftforge.mlcounter.ui.components.SageFilterPills
+import com.draftforge.mlcounter.ui.components.SagePillSearchBar
+import com.draftforge.mlcounter.ui.components.SageSectionHeader
+import com.draftforge.mlcounter.ui.theme.SageTheme
 
 private val ITEM_CATEGORIES = listOf(
-    "All" to "ALL",
-    "Counter" to "COUNTER",
-    "Attack" to "ATTACK",
-    "Magic" to "MAGIC",
-    "Defense" to "DEFENSE",
-    "Movement" to "MOVEMENT"
+    "All" to "All",
+    "Counter" to "Counter",
+    "Attack" to "Attack",
+    "Magic" to "Magic",
+    "Defense" to "Defense",
+    "Movement" to "Movement"
 )
 
 @Composable
 fun ItemsScreen(
     container: AppContainer,
     listState: LazyListState,
-    gridOffsetY: MutableFloatState,
     query: String,
     selectedCategory: String,
     lastFilterKeyRef: MutableList<String>,
     onQueryChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit
 ) {
-    val p = TuiTheme.palette
+    val p = SageTheme.palette
     val db by container.mlbbRepository.database.collectAsState()
     val allItems = db?.items.orEmpty()
 
@@ -68,7 +68,6 @@ fun ItemsScreen(
             val catOk = when (selectedCategory) {
                 "All" -> true
                 "Counter" -> item.countersThreats.isNotEmpty()
-                // Hybrid items ("Attack & Magic", "Attack, Magic & Defense") match via contains().
                 else -> item.category.contains(selectedCategory, ignoreCase = true)
             }
             val qOk = q.isEmpty() ||
@@ -95,79 +94,78 @@ fun ItemsScreen(
 
     val hasFilters = query.isNotBlank() || selectedCategory != "All"
 
-    MatrixScrollGridContainer(gridOffsetY = gridOffsetY) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
-        ) {
-            item(key = "controls", contentType = "controls") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MatrixSearchInput(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        placeholder = "SEARCH ITEMS, STATS, OR THREATS..."
-                    )
-                    MatrixFilterRow(
-                        options = ITEM_CATEGORIES,
-                        selectedKeys = setOf(selectedCategory),
-                        onToggle = onCategoryChange
-                    )
-                    MatrixSectionLabel(
-                        text = "EQUIPMENT CATALOG",
-                        trailing = if (hasFilters) "${items.size} / ${allItems.size} · CLEAR" else "${allItems.size}",
-                        trailingColor = if (hasFilters) p.warn else p.ink,
-                        onTrailingClick = if (hasFilters) {
-                            {
-                                onQueryChange("")
-                                onCategoryChange("All")
-                            }
-                        } else null
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "controls", contentType = "controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SagePillSearchBar(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    placeholder = "Search items, stats, or threats..."
+                )
+                SageFilterPills(
+                    options = ITEM_CATEGORIES,
+                    selectedKeys = setOf(selectedCategory),
+                    onToggle = onCategoryChange
+                )
+                SageSectionHeader(
+                    title = "Equipment",
+                    subtitle = if (hasFilters) "${items.size} of ${allItems.size} items" else "${allItems.size} items",
+                    actionLabel = if (hasFilters) "Clear" else null,
+                    onAction = if (hasFilters) {
+                        {
+                            onQueryChange("")
+                            onCategoryChange("All")
+                        }
+                    } else null
+                )
+            }
+        }
+
+        if (items.isEmpty()) {
+            item(key = "empty_items", contentType = "empty") {
+                SageCard {
+                    Text(
+                        text = "No items match \"$query\" in $selectedCategory.",
+                        fontSize = 13.sp,
+                        color = p.inkMuted
                     )
                 }
             }
-
-            if (items.isEmpty()) {
-                item(key = "empty_items", contentType = "empty") {
-                    Text(
-                        text = "No items match \"$query\" in $selectedCategory.",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = p.inkMuted,
-                        modifier = Modifier.padding(vertical = 20.dp)
-                    )
-                }
-            } else {
-                items(
-                    items = items,
-                    key = { it.slug },
-                    contentType = { "db_item" }
-                ) { item ->
-                    ItemCatalogRow(item)
-                }
+        } else {
+            items(
+                items = items,
+                key = { it.slug },
+                contentType = { "db_item" }
+            ) { item ->
+                ItemCatalogCard(item)
             }
         }
     }
 }
 
 @Composable
-private fun ItemCatalogRow(item: Item) {
-    val p = TuiTheme.palette
+private fun ItemCatalogCard(item: Item) {
+    val p = SageTheme.palette
     val vsLine = remember(item.countersThreats) {
         if (item.countersThreats.isEmpty()) ""
-        else "VS: " + item.countersThreats.joinToString(" · ") {
-            CounterItemEngine.threatLabel(it).uppercase()
+        else "Counters: " + item.countersThreats.joinToString(", ") {
+            CounterItemEngine.threatLabel(it)
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    SageCard(contentPadding = PaddingValues(14.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top
         ) {
-            ItemAvatar(item = item, size = 40.dp)
+            ItemAvatar(item = item, size = 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -176,10 +174,9 @@ private fun ItemCatalogRow(item: Item) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = item.name.uppercase(),
-                        fontFamily = FontFamily.Monospace,
+                        text = item.name,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
+                        fontSize = 14.5.sp,
                         color = p.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -187,70 +184,71 @@ private fun ItemCatalogRow(item: Item) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "${item.price}G",
-                        fontFamily = FontFamily.Monospace,
+                        text = "${item.price}g",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
-                        color = p.warn
+                        fontSize = 13.sp,
+                        color = p.warnText
                     )
                 }
                 Text(
-                    text = "${item.category.uppercase()} · ${item.summary}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.5.sp,
+                    text = "${item.category} · ${item.summary}",
+                    fontSize = 11.5.sp,
                     color = p.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (item.bonus.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = item.bonus,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        color = p.ok,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = p.okText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (item.passive.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = item.passive,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
                         color = p.inkMuted,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (item.active.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "ACTIVE: ${item.active}",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp,
-                        color = p.ink,
+                        text = "Active: ${item.active}",
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        color = p.blueText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (vsLine.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = vsLine,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        color = p.warn,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(PillShape)
+                            .background(p.pastelYellow.copy(alpha = 0.28f))
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = vsLine,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.warnText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = p.border)
     }
 }

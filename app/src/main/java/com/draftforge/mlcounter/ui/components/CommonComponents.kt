@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -44,21 +43,21 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.draftforge.mlcounter.data.model.Hero
 import com.draftforge.mlcounter.data.model.Item
-import com.draftforge.mlcounter.ui.theme.TuiTheme
+import com.draftforge.mlcounter.ui.theme.SageTheme
 
 /**
- * Square hairline-bordered portrait (zero circular alpha mask) with explicit pixel decode size
- * and RGB_565 / crossfade(false) via DraftForgeApplication's shared ImageLoader.
+ * Circular portrait matching the reference's airy circular activity avatars.
+ * Uses explicit pixel decode size + RGB_565 + crossfade(false) for zero scroll jank.
  */
 @Composable
 fun HeroAvatar(
     hero: Hero?,
-    size: Dp = 40.dp,
+    size: Dp = 44.dp,
     borderColor: Color? = null,
+    borderWidth: Dp = 2.dp,
     modifier: Modifier = Modifier
 ) {
-    val p = TuiTheme.palette
-    val resolvedBorder = borderColor ?: p.borderStrong
+    val p = SageTheme.palette
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(32)
     val url = hero?.headUrl.orEmpty()
@@ -74,12 +73,18 @@ fun HeroAvatar(
         } else null
     }
 
+    val ringMod = if (borderColor != null) {
+        Modifier.border(borderWidth, borderColor, CircleShape)
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .size(size)
-            .clip(HairShape)
-            .background(p.surfaceAlt)
-            .border(1.dp, resolvedBorder, HairShape),
+            .clip(CircleShape)
+            .background(p.surfaceSubtle)
+            .then(ringMod),
         contentAlignment = Alignment.Center
     ) {
         if (request != null) {
@@ -87,14 +92,15 @@ fun HeroAvatar(
                 model = request,
                 contentDescription = hero?.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size)
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
             )
         } else {
             Text(
                 text = hero?.name?.take(2)?.uppercase() ?: "+",
-                fontFamily = FontFamily.Monospace,
                 color = if (hero != null) p.ink else p.inkMuted,
-                fontSize = (size.value * 0.30f).sp,
+                fontSize = (size.value * 0.34f).sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -104,18 +110,25 @@ fun HeroAvatar(
 @Composable
 fun ItemAvatar(
     item: Item,
-    size: Dp = 38.dp,
+    size: Dp = 42.dp,
     modifier: Modifier = Modifier
 ) {
-    val p = TuiTheme.palette
+    val p = SageTheme.palette
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(32)
 
-    val accent = when {
-        item.category.contains("Attack", true) -> p.err
-        item.category.contains("Magic", true) -> p.ink
-        item.category.contains("Defense", true) -> p.warn
-        item.category.contains("Movement", true) -> p.ok
+    val tintBg = when {
+        item.category.contains("Attack", true) -> p.pastelCoral.copy(alpha = 0.22f)
+        item.category.contains("Magic", true) -> p.pastelBlue.copy(alpha = 0.24f)
+        item.category.contains("Defense", true) -> p.pastelYellow.copy(alpha = 0.26f)
+        item.category.contains("Movement", true) -> p.pastelGreen.copy(alpha = 0.22f)
+        else -> p.surfaceSubtle
+    }
+    val tintFg = when {
+        item.category.contains("Attack", true) -> p.errText
+        item.category.contains("Magic", true) -> p.blueText
+        item.category.contains("Defense", true) -> p.warnText
+        item.category.contains("Movement", true) -> p.okText
         else -> p.inkMuted
     }
 
@@ -144,9 +157,8 @@ fun ItemAvatar(
     Box(
         modifier = modifier
             .size(size)
-            .clip(HairShape)
-            .background(p.surfaceAlt)
-            .border(1.dp, accent.copy(alpha = 0.65f), HairShape),
+            .clip(CircleShape)
+            .background(tintBg),
         contentAlignment = Alignment.Center
     ) {
         if (request != null) {
@@ -154,35 +166,32 @@ fun ItemAvatar(
                 model = request,
                 contentDescription = item.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size)
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape)
             )
         } else {
             Text(
                 text = code,
-                fontFamily = FontFamily.Monospace,
-                color = accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp
+                color = tintFg,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
 }
 
 private val PICKER_ROLES = listOf(
-    "ALL" to "ALL",
-    "MASTERED" to "★",
-    "Tank" to "TANK",
-    "Fighter" to "FIGHTER",
-    "Assassin" to "ASSASSIN",
+    "ALL" to "All",
+    "MASTERED" to "★ Starred",
+    "Tank" to "Tank",
+    "Fighter" to "Fighter",
+    "Assassin" to "Assassin",
     "Marksman" to "MM",
-    "Mage" to "MAGE",
-    "Support" to "SUPPORT"
+    "Mage" to "Mage",
+    "Support" to "Support"
 )
 
-/**
- * Full-screen pushed hero picker with scrolling coordinate grid and optional Clear Slot action.
- */
 @Composable
 fun HeroPickerScreen(
     title: String,
@@ -195,10 +204,9 @@ fun HeroPickerScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    val p = TuiTheme.palette
+    val p = SageTheme.palette
     var query by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("ALL") }
-    val gridOffsetY = remember { mutableFloatStateOf(0f) }
 
     val filtered = remember(heroes, query, selectedRole, masteredIds) {
         val q = query.trim()
@@ -216,125 +224,108 @@ fun HeroPickerScreen(
         }.sortedBy { it.name }
     }
 
-    MatrixScrollGridContainer(gridOffsetY = gridOffsetY) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            MatrixSubScreenHeader(
-                title = title,
-                trailing = "${filtered.size}",
-                onBack = onBack
-            )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg)
+    ) {
+        SagePillBackHeader(title = title, onBack = onBack)
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (currentHeroId != null && onClearSlot != null) {
-                    MatrixActionButton(
-                        label = "CLEAR THIS SLOT",
-                        primary = false,
-                        danger = false,
-                        onClick = onClearSlot,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                MatrixSearchInput(
-                    query = query,
-                    onQueryChange = { query = it },
-                    placeholder = "SEARCH HERO, ROLE, OR LANE..."
-                )
-                MatrixFilterRow(
-                    options = PICKER_ROLES,
-                    selectedKeys = setOf(selectedRole),
-                    onToggle = { selectedRole = it }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (currentHeroId != null && onClearSlot != null) {
+                SageActionButton(
+                    label = "Clear this slot",
+                    primary = false,
+                    onClick = onClearSlot,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+            SagePillSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search hero, role, or lane..."
+            )
+            SageFilterPills(
+                options = PICKER_ROLES,
+                selectedKeys = setOf(selectedRole),
+                onToggle = { selectedRole = it }
+            )
+        }
 
-            HorizontalDivider(thickness = 1.dp, color = p.border)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(
+                items = filtered,
+                key = { it.id },
+                contentType = { "picker_hero" }
+            ) { hero ->
+                val isCurrent = hero.id == currentHeroId
+                val isDisabled = hero.id in disabledIds && !isCurrent
+                val isMastered = hero.id in masteredIds
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                items(
-                    items = filtered,
-                    key = { it.id },
-                    contentType = { "picker_hero" }
-                ) { hero ->
-                    val isCurrent = hero.id == currentHeroId
-                    val isDisabled = hero.id in disabledIds && !isCurrent
-                    val isMastered = hero.id in masteredIds
+                SageCard(
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.clickable(enabled = !isDisabled) { onSelect(hero) }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp)
-                            .clickable(enabled = !isDisabled) { onSelect(hero) }
-                            .padding(vertical = 7.dp),
+                            .defaultMinSize(minHeight = 46.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         HeroAvatar(
                             hero = hero,
-                            size = 40.dp,
+                            size = 44.dp,
                             borderColor = when {
-                                isCurrent -> p.ok
-                                isDisabled -> p.border
-                                isMastered -> p.warn
-                                else -> p.borderStrong
+                                isCurrent -> p.pastelGreen
+                                isMastered -> p.pastelYellow
+                                else -> null
                             }
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = hero.name.uppercase(),
-                                fontFamily = FontFamily.Monospace,
+                                text = hero.name,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = if (isDisabled) p.inkSubtle else p.ink,
+                                fontSize = 14.5.sp,
+                                color = if (isDisabled) p.inkMuted else p.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${hero.tier} · ${hero.roles.joinToString("/").uppercase()} · ${hero.lanes.joinToString("/") { it.replace(" Lane", "").uppercase() }}",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
+                                text = "${hero.tier} · ${hero.roles.joinToString("/")} · ${hero.lanes.joinToString("/") { it.replace(" Lane", "") }}",
+                                fontSize = 11.5.sp,
                                 color = p.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         when {
-                            isCurrent -> Text(
-                                text = "CURRENT",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = p.ok
-                            )
-                            isDisabled -> Text(
-                                text = "PICKED",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = p.inkSubtle
-                            )
-                            isMastered -> Text(
-                                text = "★",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 15.sp,
-                                color = p.warn
-                            )
-                            else -> Text(
-                                text = "${"%.1f".format(hero.winRatePct)}%",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
-                                color = p.inkMuted
-                            )
+                            isCurrent -> Text("Selected", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.okText)
+                            isDisabled -> Text("Picked", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = p.inkMuted)
+                            isMastered -> Text("★", fontSize = 17.sp, color = p.warnText)
+                            else -> Text("${"%.1f".format(hero.winRatePct)}%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.inkMuted)
                         }
                     }
-                    HorizontalDivider(thickness = 1.dp, color = p.border)
                 }
             }
         }
     }
+}
+
+@Composable
+fun SageCardDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = SageTheme.palette.divider,
+        modifier = modifier
+    )
 }

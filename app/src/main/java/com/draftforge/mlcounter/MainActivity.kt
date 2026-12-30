@@ -17,10 +17,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.draftforge.mlcounter.data.model.MatrixThemeMode
+import com.draftforge.mlcounter.data.model.AppThemeMode
 import com.draftforge.mlcounter.overlay.DraftOverlayService
 import com.draftforge.mlcounter.ui.DraftForgeApp
-import com.draftforge.mlcounter.ui.theme.DraftForgeTheme
+import com.draftforge.mlcounter.ui.theme.MLDraftTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -38,14 +38,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         val container = (application as DraftForgeApplication).container
 
         setContent {
             val profile by container.preferencesRepository.userProfile.collectAsState()
-            val isLight = profile.themeMode == MatrixThemeMode.PARCHMENT
+            val isLight = profile.appThemeMode == AppThemeMode.SAGE_LIGHT
 
             LaunchedEffect(isLight) {
                 enableEdgeToEdge(
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            DraftForgeTheme(themeMode = profile.themeMode) {
+            MLDraftTheme(themeMode = profile.appThemeMode) {
                 DraftForgeApp(
                     container = container,
                     profile = profile,
