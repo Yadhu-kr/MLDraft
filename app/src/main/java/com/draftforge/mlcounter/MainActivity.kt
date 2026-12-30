@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             DraftOverlayService.start(this, result.resultCode, result.data!!)
-            Toast.makeText(this, "DraftForge Live HUD started", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "MLDraft Live HUD started", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "Screen capture permission cancelled", Toast.LENGTH_SHORT).show()
         }

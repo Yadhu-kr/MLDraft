@@ -101,7 +101,7 @@ class OverlayWindowManager(
     fun render(state: OverlayHudState) {
         lastState = state
         val count = state.detectedEnemies.count { it != null }
-        pillCountText?.text = "DF · $count/5"
+        pillCountText?.text = "MLD · $count/5"
         statusTextView?.text = state.statusText.uppercase()
         autoScanBtn?.text = if (state.autoScanEnabled) "AUTO: ON" else "AUTO: OFF"
         autoScanBtn?.setTextColor(if (state.autoScanEnabled) COL_BG else COL_INK)
@@ -230,7 +230,7 @@ class OverlayWindowManager(
         pill.addView(dot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(8) })
 
         val label = TextView(context).apply {
-            text = "DF · 0/5"
+            text = "MLD · 0/5"
             setTextColor(COL_INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.MONOSPACE
@@ -258,7 +258,7 @@ class OverlayWindowManager(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "DRAFTFORGE HUD"
+            text = "MLDRAFT HUD"
             setTextColor(COL_INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.MONOSPACE

@@ -148,7 +148,7 @@ fun DraftForgeApp(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (currentTab == RootTab.DRAFT) "DRAFTFORGE" else currentTab.label.uppercase(),
+                    text = if (currentTab == RootTab.DRAFT) "MLDRAFT" else currentTab.label.uppercase(),
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,

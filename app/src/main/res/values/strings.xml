@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DraftForge</string>
+    <string name="app_name">MLDraft</string>
     <string name="overlay_channel_name">Live Draft Overlay</string>
     <string name="overlay_channel_desc">Shows status while the read-only MLBB draft assistant overlay is active.</string>
-    <string name="overlay_notif_title">DraftForge Live Draft Active</string>
+    <string name="overlay_notif_title">MLDraft Live Draft Active</string>
     <string name="overlay_notif_text">Read-only draft screen capture running. Tap Stop when match begins.</string>
 </resources>
