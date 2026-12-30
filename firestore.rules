@@ -1,0 +1,134 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// DraftForge (MLBB Live Draft Counter) Android App
+//
+// Single user-scoped document path:
+//   users/{userId}/profile/draftforge
+//
+// Fields:
+//   - masteredHeroIds: list (required, max 300 items; elements represent
+//       integer hero IDs — first/last elements checked as int when non-empty)
+//   - preferredLanes: list (required, max 10 items)
+//   - draftSide: string (required, enum: 'BLUE' | 'RED')
+//   - updatedAtEpochMs: number (required, >= 0)
+//   - email: string (optional, max 254 chars)
+//   - displayName: string (optional, max 120 chars)
+//
+// All other collections, documents, and subcollections are denied by default.
+//
+// Note on CEL list validation:
+//   Firestore Security Rules do not support loops over dynamic lists, so
+//   every element of `masteredHeroIds` (up to 300 items) and `preferredLanes`
+//   (up to 10 items) cannot be individually inspected in rules. Enforce full
+//   per-element schema checks server-side (e.g., via Cloud Functions) if
+//   stronger guarantees are required.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the user-scoped path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that the resulting document contains all required keys
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that the resulting document contains only allowed keys
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that a field is a list within the maximum size limit
+    function isValidList(value, maxSize) {
+      return value is list && value.size() <= maxSize;
+    }
+
+    // Validate an optional string field (if present, must be string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+          data[field].size() >= minLen &&
+          data[field].size() <= maxLen);
+    }
+
+    // Validate mastered hero IDs list (size <= 300; sample-check boundary items as int)
+    function isValidHeroIdList(ids) {
+      return isValidList(ids, 300) &&
+        (ids.size() == 0 || (ids[0] is int && ids[ids.size() - 1] is int));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidDraftForgeProfile(data) {
+      let allowedKeys = [
+        'masteredHeroIds',
+        'preferredLanes',
+        'draftSide',
+        'updatedAtEpochMs',
+        'email',
+        'displayName'
+      ];
+      let requiredKeys = [
+        'masteredHeroIds',
+        'preferredLanes',
+        'draftSide',
+        'updatedAtEpochMs'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedKeys) &&
+        hasRequiredFields(data, requiredKeys) &&
+        isValidHeroIdList(data.masteredHeroIds) &&
+        isValidList(data.preferredLanes, 10) &&
+        data.draftSide is string &&
+        data.draftSide in ['BLUE', 'RED'] &&
+        data.updatedAtEpochMs is number &&
+        data.updatedAtEpochMs >= 0 &&
+        isValidOptionalString(data, 'email', 0, 254) &&
+        isValidOptionalString(data, 'displayName', 0, 120);
+    }
+
+    // ===============================================================
+    // User-Scoped DraftForge Profile Document
+    // ===============================================================
+
+    // Only the owning authenticated user can access users/{userId}/profile/draftforge.
+    // Because email and displayName are PII, read access is strictly owner-only.
+    match /users/{userId}/profile/draftforge {
+      allow read: if isOwner(userId);
+
+      allow create, update: if isOwner(userId) &&
+        isValidDraftForgeProfile(request.resource.data);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    // Explicitly deny all other reads and writes across the database.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
